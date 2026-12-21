@@ -1,10 +1,15 @@
 # Status
 
-A hello-world skeleton with every check in place:
+The harness build (`docs/PLAN_HARNESS.md`) is in progress.
 
-- `backend/`: one route, `GET /api/health`
-- `agent/`: the entry point `run(claim_id, thread_id)`, with one tool that calls the health route
-- `dashboard/`: one page that shows whether the backend is up
-- `e2e/`: one test of that page
+## Built
 
-Nothing of UnderCover is built yet. Update this file as you build.
+- `backend/`: FastAPI on SQLite (`undercover.db`, or the file in `UNDERCOVER_DB`), seeded from `data/` without `data/evals/`. The claims queue with each claim's policy, plan, customer and history, and the claim lifecycle: start, decide, pay, sign off and fail, with steps on each claim. Payouts over $1,000 wait for a handler's sign-off, and no claim is decided or paid twice.
+- `agent/`: the skeleton's hello-world agent.
+- `dashboard/`: the skeleton's one page.
+
+## Commands
+
+- `uv run -m backend.seed`: rebuild the database from `data/` (reseed). The backend seeds itself on first start.
+- `npm run dev`: start the backend and the dashboard.
+- `npm run check`: run every check.
