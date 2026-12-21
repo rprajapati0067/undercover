@@ -146,3 +146,8 @@ def test_every_operation_is_well_formed(client):
     for name, model in schema["components"]["schemas"].items():
         if "Error" not in name:
             assert set(model.get("required", [])) == set(model["properties"]), name
+
+
+def test_list_handlers(client):
+    handlers = client.get("/api/handlers").json()
+    assert [h["handler_id"] for h in handlers] == ["HND-01", "HND-02", "HND-03"]

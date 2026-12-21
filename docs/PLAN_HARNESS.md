@@ -127,13 +127,13 @@ Builds the agent that runs the queue. Its tools are `list_waiting_claims`, `writ
 
 Builds the three pages in the brand's look, with hash routing to keep it small. The queue page shows each claim's status and, beside it, the current run's to-do list and summary, polling every two seconds. The claim page shows the claim, the decision with its reasons and section, the sections read, the steps as they arrive and a sign-off button when a payout waits. The instructions page shows both sets of instructions, read only.
 
-- [ ] Vitest: the queue page shows claims with each of the five statuses, and the to-do list with each item status
-- [ ] Vitest: the claim page shows the decision, the reasons, the sections read and the steps, and a sign-off button only for `awaiting_signoff`
-- [ ] Vitest: the instructions page shows the queue and claim instructions with no way to edit them
-- [ ] Playwright: on a freshly seeded test database, the queue lists 25 waiting claims, a claim page opens, and the instructions page shows both sets
-- [ ] Playwright: a run's to-do list, set through the API, appears on the queue page and updates when an item changes
-- [ ] Checked in the browser with the Playwright MCP server, in light and dark mode
-- [ ] `npm run check` passes
+- [x] Vitest: the queue page shows claims with each of the five statuses, and the to-do list with each item status
+- [x] Vitest: the claim page shows the decision, the reasons, the sections read and the steps, and a sign-off button only for `awaiting_signoff`
+- [x] Vitest: the instructions page shows the queue and claim instructions with no way to edit them
+- [x] Playwright: on a freshly seeded test database, the queue lists 25 waiting claims, a claim page opens, and the instructions page shows both sets
+- [x] Playwright: a run's to-do list, set through the API, appears on the queue page and updates when an item changes
+- [x] Checked in the browser in light and dark mode and at phone width (screenshots taken with a Playwright script, as the Playwright MCP server was not available in this session)
+- [x] `npm run check` passes
 
 ### Phase 6: the instructions, the documents and a live trial
 

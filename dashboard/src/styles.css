@@ -1,0 +1,281 @@
+:root {
+  --sea-green: #06d6a0;
+  --marigold: #ffc145;
+  --coral: #f78c6b;
+  --cerulean: #118ab2;
+  --raspberry: #ef476f;
+  --midnight: #073b4c;
+  --sea-mist: #cdd8db;
+  --page: #f0f4f5;
+  --panel: #ffffff;
+  --ink: var(--midnight);
+  --muted: #4b6b76;
+  --link: #047a5b;
+  --row: #e4ecee;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #04232e;
+    --panel: #000000;
+    --ink: var(--sea-mist);
+    --muted: #93aab1;
+    --link: #5ff0c8;
+    --row: #0f2f3a;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: "Instrument Sans", system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+a {
+  color: var(--link);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0 0 0.75rem;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: 1.6rem;
+}
+
+h2 {
+  font-size: 1.15rem;
+}
+
+h3 {
+  font-size: 1rem;
+  margin-top: 1rem;
+}
+
+.mono,
+pre,
+td.mono {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+}
+
+.brand {
+  color: var(--ink);
+  font-size: 1.3rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.tagline {
+  font-family: "Instrument Serif", serif;
+  font-weight: 400;
+  font-style: italic;
+  color: var(--muted);
+}
+
+nav {
+  display: flex;
+  gap: 1.25rem;
+}
+
+nav a {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+nav a[aria-current="page"] {
+  color: var(--link);
+}
+
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1.5rem 3rem;
+}
+
+.panel {
+  background: var(--panel);
+  border-radius: 14px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.25rem;
+  overflow-x: auto;
+}
+
+.queue,
+.columns {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 960px) {
+  .queue {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: start;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.alert {
+  background: var(--raspberry);
+  color: #ffffff;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.5rem;
+}
+
+tbody tr:nth-child(odd) {
+  background: var(--row);
+}
+
+.pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--midnight);
+  background: var(--sea-mist);
+}
+
+.status-decided,
+.todo-done {
+  background: var(--sea-green);
+}
+
+.status-in_progress,
+.todo-in_progress,
+.step-read {
+  background: var(--marigold);
+}
+
+.status-awaiting_signoff,
+.step-reply {
+  background: var(--coral);
+}
+
+.status-waiting,
+.todo-todo,
+.step-tool {
+  background: var(--cerulean);
+  color: #ffffff;
+}
+
+.status-handler,
+.todo-handler,
+.step-error {
+  background: var(--raspberry);
+  color: #ffffff;
+}
+
+.todos,
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.todos li,
+.steps li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.35rem 0;
+}
+
+.step-text {
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+
+.summary {
+  font-family: "Instrument Serif", serif;
+  font-size: 1.15rem;
+  margin: 1rem 0 0;
+}
+
+.decision {
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.signoff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+button {
+  background: var(--sea-green);
+  color: var(--midnight);
+  border: none;
+  border-radius: 8px;
+  padding: 0.45rem 0.9rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+select {
+  font: inherit;
+  padding: 0.3rem;
+}
+
+pre {
+  white-space: pre-wrap;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+details {
+  margin-bottom: 0.5rem;
+}
+
+a.mono,
+td.mono {
+  white-space: nowrap;
+}

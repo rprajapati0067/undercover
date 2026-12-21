@@ -1,0 +1,113 @@
+import {
+  claimStatusLabels,
+  label,
+  money,
+  todoStatusLabels,
+  type ClaimSummary,
+  type Run,
+} from "./api";
+import { usePoll } from "./usePoll";
+
+function RunPanel({ run }: Readonly<{ run: Run | null | undefined }>) {
+  if (!run) {
+    return (
+      <section className="panel" aria-labelledby="run-heading">
+        <h2 id="run-heading">Current run</h2>
+        <p className="muted">No run yet. Start one with uv run -m agent.</p>
+      </section>
+    );
+  }
+  const done = run.todos.filter(
+    (t) => t.status === "done" || t.status === "handler",
+  );
+  return (
+    <section className="panel" aria-labelledby="run-heading">
+      <h2 id="run-heading">Current run</h2>
+      <p className="muted">
+        Run <span className="mono">{run.run_id}</span> · {label(run.status)} ·{" "}
+        {run.cap ? `capped at ${String(run.cap)} claims` : "whole queue"} ·{" "}
+        {done.length} of {run.todos.length} finished
+      </p>
+      <ul className="todos" aria-label="To-do list">
+        {run.todos.map((todo) => (
+          <li key={todo.claim_id}>
+            <span className={`pill todo-${todo.status}`}>
+              {todoStatusLabels[todo.status]}
+            </span>
+            <a className="mono" href={`#/claims/${todo.claim_id}`}>
+              {todo.claim_id}
+            </a>
+            <span>{todo.title}</span>
+          </li>
+        ))}
+      </ul>
+      {run.summary && (
+        <blockquote className="summary" aria-label="Run summary">
+          {run.summary}
+        </blockquote>
+      )}
+    </section>
+  );
+}
+
+function Outcome({ claim }: Readonly<{ claim: ClaimSummary }>) {
+  if (!claim.decision) return <span className="muted">-</span>;
+  return (
+    <span>
+      {label(claim.decision)}
+      {claim.decision === "approve" && claim.payout !== null && (
+        <span className="mono"> {money(claim.payout)}</span>
+      )}
+    </span>
+  );
+}
+
+export function QueuePage() {
+  const claims = usePoll<ClaimSummary[]>("/api/claims");
+  const run = usePoll<Run | null>("/api/runs/current");
+  return (
+    <div className="queue">
+      <RunPanel run={run.data} />
+      <section className="panel" aria-labelledby="queue-heading">
+        <h2 id="queue-heading">Queue</h2>
+        {claims.failed && (
+          <p className="alert">The backend is not responding.</p>
+        )}
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Claim</th>
+              <th scope="col">Customer</th>
+              <th scope="col">Type</th>
+              <th scope="col">Claimed</th>
+              <th scope="col">Status</th>
+              <th scope="col">Decision</th>
+            </tr>
+          </thead>
+          <tbody>
+            {claims.data?.map((claim) => (
+              <tr key={claim.claim_id}>
+                <td>
+                  <a className="mono" href={`#/claims/${claim.claim_id}`}>
+                    {claim.claim_id}
+                  </a>
+                </td>
+                <td>{claim.customer_name}</td>
+                <td>{label(claim.claim_type)}</td>
+                <td className="mono">{money(claim.amount_claimed)}</td>
+                <td>
+                  <span className={`pill status-${claim.status}`}>
+                    {claimStatusLabels[claim.status]}
+                  </span>
+                </td>
+                <td>
+                  <Outcome claim={claim} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  );
+}
