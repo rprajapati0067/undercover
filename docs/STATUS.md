@@ -1,6 +1,6 @@
 # Status
 
-The harness build (`docs/PLAN_HARNESS.md`) is in progress.
+The harness (`docs/PLAN_HARNESS.md`) is built on top of the pilot's records and screens. The agent's instructions are in `backend/instructions/`, written from the policy wording and the claims manual.
 
 ## Built
 
@@ -18,3 +18,9 @@ The harness build (`docs/PLAN_HARNESS.md`) is in progress.
 - `uv run -m agent CLM-1001`: work one named claim.
 - `npm run dev`: start the backend and the dashboard.
 - `npm run check`: run every check.
+
+The agent needs `OPENROUTER_API_KEY` in `.env`. For a live trial, reseed first and cap the run at five claims.
+
+## Known issues
+
+- In the first live trial the queue agent's summary miscounted one decline as a referral. The decisions on the claims themselves were recorded correctly.

@@ -139,13 +139,13 @@ Builds the three pages in the brand's look, with hash routing to keep it small. 
 
 Writes the real instructions from `policy_wording.md` and `claims_manual.md` alone, never from `data/evals/`. The queue instructions say how to plan the list, keep it current, retry claims that went back in the queue and check for missed claims before finishing. The claim instructions say how to look up sections, decide, work out the payout and pay. Then the documents are brought up to date and the trial is run.
 
-- [ ] `GET /api/instructions` returns the finished queue and claim instructions
-- [ ] `docs/SPEC.md` moves the claims manual out of "Not for now" and adds the to-do list, the sections read and the `handler` status to what the team sees
-- [ ] `docs/TECH_STACK.md` names the queue agent and claim subagent, the middleware and the default model `deepseek/deepseek-v4.1-flash`
-- [ ] `docs/STATUS.md` describes the product as built, with the four commands above and `npm run dev`
-- [ ] After `uv run -m backend.seed`, `uv run -m agent --cap 5` on the default model works five claims and prints a summary; the other 20 stay `waiting`
-- [ ] In the browser, during that run, the to-do list fills in and is ticked off, each worked claim shows its steps and the sections read, and no claim is left `in_progress`
-- [ ] `npm run check` passes
+- [x] `GET /api/instructions` returns the finished queue and claim instructions
+- [x] `docs/SPEC.md` moves the claims manual out of "Not for now" and adds the to-do list, the sections read and the `handler` status to what the team sees
+- [x] `docs/TECH_STACK.md` names the queue agent and claim subagent, the middleware and the default model `deepseek/deepseek-v4.1-flash`
+- [x] `docs/STATUS.md` describes the product as built, with the four commands above and `npm run dev`
+- [x] After `uv run -m backend.seed`, `uv run -m agent --cap 5` on the default model works five claims and prints a summary; the other 20 stay `waiting`. On 2026-12-21: CLM-1004 approved and paid $186.00, CLM-1013 declined, CLM-1019, CLM-1023 and CLM-1025 referred. The summary miscounted CLM-1013 as a referral
+- [x] In the browser, during that run, the to-do list fills in and is ticked off, each worked claim shows its steps and the sections read, and no claim is left `in_progress`
+- [x] `npm run check` passes
 
 ## Cost
 
