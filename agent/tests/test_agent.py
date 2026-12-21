@@ -1,40 +1,88 @@
-from fastapi.testclient import TestClient
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
+from openai import APITimeoutError
 
 from agent import main
-from backend.main import app
+from conftest import ask
 
 
-class StubModel(GenericFakeChatModel):
-    """A chat model that gives scripted replies in place of a real model."""
-
-    def bind_tools(self, tools, **kwargs):
-        return self
+def steps(client, claim_id="CLM-1001"):
+    return client.get(f"/api/claims/{claim_id}/steps").json()
 
 
-def test_check_backend(monkeypatch):
-    monkeypatch.setattr(main, "backend", lambda: TestClient(app))
-    assert main.check_backend.invoke({}) == "ok"
+def start(client, claim_id="CLM-1001"):
+    run_id = client.post("/api/runs", json={"cap": 0}).json()["run_id"]
+    client.post(f"/api/claims/{claim_id}/start", json={"run_id": run_id})
 
 
-def test_run(monkeypatch):
-    monkeypatch.setattr(main, "backend", lambda: TestClient(app))
-    replies = [
-        AIMessage(
-            content="", tool_calls=[{"name": "check_backend", "args": {}, "id": "1"}]
-        ),
-        AIMessage(content="Hello! The backend is up."),
-    ]
-    assert (
-        main.run("CLM-1001", "thread-1", StubModel(messages=iter(replies)))
-        == "Hello! The backend is up."
+def approve(payout):
+    return ask(
+        "record_decision",
+        decision="approve",
+        payout=payout,
+        reason="Covered delay.",
+        section="3. Trip Delay",
     )
+
+
+def test_works_a_claim(agent_backend, stub):
+    start(agent_backend)
+    llm = stub(
+        ask("get_claim"),
+        ask("list_sections", document="wording"),
+        ask("read_section", document="wording", number="3"),
+        ask("read_section", document="manual", number="10"),
+        approve(420.0),
+        ask("pay_claim", amount=420.0),
+        AIMessage(content="Approved and paid $420.00."),
+    )
+    assert main.run("CLM-1001", "thread-1", llm) == "Approved and paid $420.00."
+    claim = agent_backend.get("/api/claims/CLM-1001").json()
+    assert claim["status"] == "decided"
+    assert claim["paid"] is True
+
+
+def test_records_steps_and_sections_read(agent_backend, stub):
+    start(agent_backend)
+    llm = stub(
+        ask("get_claim"),
+        ask("read_section", document="wording", number="3"),
+        ask("read_section", document="manual", number="10"),
+        AIMessage(content="Done."),
+    )
+    main.run("CLM-1001", "thread-1", llm)
+    recorded = steps(agent_backend)
+    assert [s["kind"] for s in recorded] == ["tool", "read", "read", "reply"]
+    assert recorded[0]["text"].startswith("get_claim")
+    assert recorded[1]["text"] == "Policy wording section 3: Trip Delay"
+    assert recorded[2]["text"] == "Claims manual section 10: Meals without receipts"
+
+
+def test_large_payout_is_blocked(agent_backend, stub):
+    start(agent_backend)
+    llm = stub(
+        approve(1500.0),
+        ask("pay_claim", amount=1500.0),
+        AIMessage(content="Approved; waiting for sign-off."),
+    )
+    main.run("CLM-1001", "thread-1", llm)
+    claim = agent_backend.get("/api/claims/CLM-1001").json()
+    assert claim["status"] == "awaiting_signoff"
+    assert claim["paid"] is False
+    assert "waits for a handler's sign-off" in steps(agent_backend)[1]["text"]
+
+
+def test_model_error_is_retried(agent_backend, stub):
+    start(agent_backend)
+    llm = stub(APITimeoutError(request=None), AIMessage(content="Done."))  # type: ignore[arg-type]
+    assert main.run("CLM-1001", "thread-1", llm) == "Done."
+    assert agent_backend.get("/api/claims/CLM-1001").json()["attempts"] == 0
 
 
 def test_model_name(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.delenv("MODEL_NAME", raising=False)
-    assert main.model().model_name == "openai/gpt-6-luna"
+    default = main.model()
+    assert default.model_name == "deepseek/deepseek-v4.1-flash"
+    assert default.reasoning_effort == "low"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"

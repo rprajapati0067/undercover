@@ -101,12 +101,12 @@ Builds the backend side of the harness. Sections come from the `##` headings, so
 
 Builds the subagent that works one claim from a clean start. Its tools are `get_claim`, `list_sections`, `read_section`, `record_decision` and `pay_claim`, each bound to its claim. A step-recording middleware posts every tool call and result, and `read_section` calls as `read` steps. `ModelRetryMiddleware` and `ToolRetryMiddleware` retry provider errors, timeouts and failed backend calls, and `ModelCallLimitMiddleware` stops a claim that loops. The default model becomes `deepseek/deepseek-v4.1-flash` with low reasoning effort, and `MODEL_NAME` still overrides it. The entry point `run(claim_id, thread_id)` keeps its signature.
 
-- [ ] Test on a stub model: the agent reads the claim, lists and reads two sections, records an approval and pays it, and the claim ends `decided` and paid
-- [ ] Test: each tool call is stored as a step on the claim, and each section read as a `read` step naming the document and section
-- [ ] Test: when the stub model tries to pay a payout over $1,000, the claim stays `awaiting_signoff`, unpaid, and the agent is told why
-- [ ] Test: a stub model that raises once and then succeeds is retried without a failed attempt
-- [ ] Test: `model()` uses `deepseek/deepseek-v4.1-flash` with low reasoning effort by default, and `MODEL_NAME` when set
-- [ ] `npm run check:python` passes
+- [x] Test on a stub model: the agent reads the claim, lists and reads two sections, records an approval and pays it, and the claim ends `decided` and paid
+- [x] Test: each tool call is stored as a step on the claim, and each section read as a `read` step naming the document and section
+- [x] Test: when the stub model tries to pay a payout over $1,000, the claim stays `awaiting_signoff`, unpaid, and the agent is told why
+- [x] Test: a stub model that raises once and then succeeds is retried without a failed attempt
+- [x] Test: `model()` uses `deepseek/deepseek-v4.1-flash` with low reasoning effort by default, and `MODEL_NAME` when set
+- [x] `npm run check:python` passes
 
 ### Phase 4: the queue agent
 
