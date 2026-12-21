@@ -112,16 +112,16 @@ Builds the subagent that works one claim from a clean start. Its tools are `get_
 
 Builds the agent that runs the queue. Its tools are `list_waiting_claims`, `write_todos`, `work_claim` and `finish_run`. `work_claim` starts the claim, runs a fresh claim agent on a new thread, and returns one line: the decision and payout, or what went wrong and whether the claim went back in the queue or was left for a handler. The orchestration (the order, the list, retrying failed claims, the final summary) is the agent's; the guarantees are the tool's and the backend's. `agent/__main__.py` gives the three commands.
 
-- [ ] Test on stub models: a run writes a to-do list, works each claim through `work_claim`, updates the list as it goes and finishes with a summary stored on the run
-- [ ] Test: a run capped at 2 works 2 claims and the others stay `waiting`; a third `work_claim` is refused
-- [ ] Test: a claim whose subagent raises does not stop the run; the next claim is still worked
-- [ ] Test: a failed claim goes back to `waiting`, is tried again in the same run, and succeeds
-- [ ] Test: a claim that fails twice ends `handler` and its to-do item `handler`
-- [ ] Test: a subagent that ends without recording a decision counts as a failure
-- [ ] Test: when the queue agent tries to finish with a claim missed, `finish_run` names it, the agent works it, and then finishes
-- [ ] Test: `work_claim` on a claim already decided returns a line saying so and changes nothing
-- [ ] `uv run -m agent --help` shows the claim id and `--cap` arguments
-- [ ] `npm run check:python` passes
+- [x] Test on stub models: a run writes a to-do list, works each claim through `work_claim`, updates the list as it goes and finishes with a summary stored on the run
+- [x] Test: a run capped at 2 works 2 claims and the others stay `waiting`; a third `work_claim` is refused
+- [x] Test: a claim whose subagent raises does not stop the run; the next claim is still worked
+- [x] Test: a failed claim goes back to `waiting`, is tried again in the same run, and succeeds
+- [x] Test: a claim that fails twice ends `handler` and its to-do item `handler`
+- [x] Test: a subagent that ends without recording a decision counts as a failure
+- [x] Test: when the queue agent tries to finish with a claim missed, `finish_run` names it, the agent works it, and then finishes
+- [x] Test: `work_claim` on a claim already decided returns a line saying so and changes nothing
+- [x] `uv run -m agent --help` shows the claim id and `--cap` arguments
+- [x] `npm run check:python` passes
 
 ### Phase 5: the dashboard
 
