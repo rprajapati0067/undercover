@@ -88,14 +88,14 @@ Builds the backend's data and the rules every later phase relies on. `backend/db
 
 Builds the backend side of the harness. Sections come from the `##` headings, so the agent can look things up without being handed whole documents. Runs carry the cap, the to-do list and the summary, and the backend enforces the cap and the check for missed claims.
 
-- [ ] `GET /api/documents/manual/sections` lists the manual's 14 sections and `GET /api/documents/wording/sections` the wording's 12
-- [ ] `GET /api/documents/manual/sections/9` returns "Repeat claims" and nothing else; an unknown section returns 404
-- [ ] `GET /api/instructions` returns the queue and claim instructions (placeholders until Phase 6)
-- [ ] Tests: `start_run` stores the cap and sends a claim left `in_progress` back through `fail_claim`
-- [ ] Tests: `start_claim` returns 409 once a run has started as many distinct claims as its cap, but still lets a claim already started in that run be retried
-- [ ] Tests: `set_todos` replaces the list and `get_current_run` returns it with each item's status
-- [ ] Tests: `finish_run` returns 409 naming the waiting claims when the run is under its cap and claims are still waiting, and succeeds once there are none or the cap is reached
-- [ ] `npm run check:python` passes
+- [x] `GET /api/documents/manual/sections` lists the manual's 14 sections and `GET /api/documents/wording/sections` the wording's 12
+- [x] `GET /api/documents/manual/sections/9` returns "Repeat claims" and nothing else; an unknown section returns 404
+- [x] `GET /api/instructions` returns the queue and claim instructions (placeholders until Phase 6)
+- [x] Tests: `start_run` stores the cap and sends a claim left `in_progress` back through `fail_claim`
+- [x] Tests: `start_claim` returns 409 once a run has started as many distinct claims as its cap, but still lets a claim already started in that run be retried
+- [x] Tests: `set_todos` replaces the list and `get_current_run` returns it with each item's status
+- [x] Tests: `finish_run` returns 409 naming the waiting claims when the run is under its cap and claims are still waiting, and succeeds once there are none or the cap is reached
+- [x] `npm run check:python` passes
 
 ### Phase 3: the claim agent
 

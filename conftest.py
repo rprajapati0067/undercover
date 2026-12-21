@@ -1,9 +1,6 @@
-from contextlib import closing
-
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.db import connect
 from backend.main import app
 from backend.seed import seed
 
@@ -19,13 +16,9 @@ def client(tmp_path, monkeypatch):
 
 @pytest.fixture
 def new_run(client):
-    """Start a run with a cap, straight in the database."""
+    """Start a run with a cap."""
 
     def start(cap: int = 0) -> int:
-        with closing(connect()) as db:
-            run_id = db.execute("INSERT INTO runs (cap) VALUES (?)", (cap,)).lastrowid
-            db.commit()
-        assert run_id is not None
-        return run_id
+        return client.post("/api/runs", json={"cap": cap}).json()["run_id"]
 
     return start
