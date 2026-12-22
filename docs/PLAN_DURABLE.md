@@ -168,16 +168,23 @@ Adds the service on 8002, the backend's call to it after a sign-off, and the CLI
 
 Brings the documents up to date and runs one trial on the default model, reseeded first and capped at five claims. The kill and the carry-on happen inside that same capped run, so the trial costs five claims.
 
-- [ ] `docs/SPEC.md`'s "Working the queue" describes the wait for a sign-off, the agent picking the claim back up, and carrying on after a stop; its Rules are unchanged
-- [ ] `docs/TECH_STACK.md` describes Supabase with SQLAlchemy Core, the claim agent as a LangGraph graph with the Postgres checkpointer, the agent's service and Langfuse
-- [ ] `docs/PROCESS.md` says `npm run dev` starts the agent's service too and that the check needs no `.env`
-- [ ] `docs/STATUS.md` describes the product as built, with every command
-- [ ] After reseeding Supabase, `uv run -m agent --cap 5` is killed after a claim's first steps; the next `uv run -m agent` carries that claim on with the same thread, the attempts unchanged and one decision, and finishes the run with five claims worked
+- [x] `docs/SPEC.md`'s "Working the queue" describes the wait for a sign-off, the agent picking the claim back up, and carrying on after a stop; its Rules are unchanged
+- [x] `docs/TECH_STACK.md` describes Supabase with SQLAlchemy Core, the claim agent as a LangGraph graph with the Postgres checkpointer, the agent's service and Langfuse
+- [x] `docs/PROCESS.md` says `npm run dev` starts the agent's service too and that the check needs no `.env`
+- [x] `docs/STATUS.md` describes the product as built, with every command
+- [x] After reseeding Supabase, `uv run -m agent --cap 5` is killed after a claim's first steps; the next `uv run -m agent` carries that claim on with the same thread, the attempts unchanged and one decision, and finishes the run with five claims worked. On 2026-12-22: killed (`kill -9`) during CLM-1023 after 8 steps, on thread `CLM-1023-2d92e989`; the next run carried it on with the same thread, attempts 0, one `get_claim` and one decision (refer), and finished run 1 with CLM-1023, CLM-1013, CLM-1019, CLM-1025 and CLM-1004 worked (one approved and paid $186.00, one declined, three referred); 20 claims stay waiting. CLM-1025 and CLM-1004 each failed once and succeeded on the retry; the two faults behind those failures are fixed (see the notes below)
 - [ ] A claim over the limit waits for a sign-off. If none of the five is over the limit, I'll say so and ask before working one more named claim
 - [ ] Signed off on the dashboard through the Playwright MCP server, the claim shows as paid within five seconds, with the handler and the time
-- [ ] During the run, the Supabase MCP server shows at most 12 connections in `pg_stat_activity` whose user is postgres
+- [x] During the run, the Supabase MCP server shows at most 12 connections in `pg_stat_activity` whose user is postgres. Checked three times through the Supabase MCP server: 6, 6 and 8 connections
 - [ ] Through Langfuse's API, the held claim's session has traces from before and after the sign-off
 - [ ] `npm run check` passes with `.env` moved out of the way
+
+Notes from the trial:
+
+- None of the five claims the queue agent chose can go over $1,000 (the largest claimed $420), so the three checks above on a held claim wait for one more named claim, as planned.
+- CLM-1025 failed once with a 500 from the backend: a pooled connection the Supabase pooler had closed. The backend's pool pings connections before use again (`pool_pre_ping`), which costs one round trip per request.
+- CLM-1004 failed once because the model passed a section number as a number; the old tool node sent that back to the model, and the graph's `tools` node now does too.
+- The part of CLM-1023's trace from before the `kill -9` never reached Langfuse, because a killed process can't flush; the trace after the carry-on is in its session.
 
 ## Cost
 
