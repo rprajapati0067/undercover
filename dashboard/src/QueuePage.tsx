@@ -147,13 +147,15 @@ export function QueuePage() {
   const run = usePoll<Run | null>("/api/runs/current");
   return (
     <div className="queue">
-      <RunPanel run={run.data} claims={claims.data ?? []} />
       <section className="panel" aria-labelledby="queue-heading">
         <h2 id="queue-heading">Queue</h2>
         {claims.failed && (
           <p className="alert">The backend is not responding.</p>
         )}
         {claims.data && <StatusCards claims={claims.data} />}
+      </section>
+      <RunPanel run={run.data} claims={claims.data ?? []} />
+      <section className="panel">
         <table aria-label="Claims queue">
           <thead>
             <tr>
