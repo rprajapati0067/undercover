@@ -3,6 +3,7 @@ import {
   label,
   money,
   todoStatusLabels,
+  type ClaimStatus,
   type ClaimSummary,
   type Run,
 } from "./api";
@@ -50,6 +51,31 @@ function RunPanel({ run }: Readonly<{ run: Run | null | undefined }>) {
   );
 }
 
+const STATUS_ORDER: ClaimStatus[] = [
+  "waiting",
+  "in_progress",
+  "awaiting_signoff",
+  "decided",
+  "handler",
+];
+
+function StatusCards({ claims }: Readonly<{ claims: ClaimSummary[] }>) {
+  return (
+    <ul className="status-cards" aria-label="Claims by status">
+      {STATUS_ORDER.map((status) => (
+        <li key={status} className="status-card">
+          <span className="count mono">
+            {claims.filter((c) => c.status === status).length}
+          </span>
+          <span className={`pill status-${status}`}>
+            {claimStatusLabels[status]}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Outcome({ claim }: Readonly<{ claim: ClaimSummary }>) {
   if (!claim.decision) return <span className="muted">-</span>;
   return (
@@ -73,6 +99,7 @@ export function QueuePage() {
         {claims.failed && (
           <p className="alert">The backend is not responding.</p>
         )}
+        {claims.data && <StatusCards claims={claims.data} />}
         <table>
           <thead>
             <tr>

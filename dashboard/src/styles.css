@@ -206,6 +206,35 @@ tbody tr:nth-child(odd) {
   color: #ffffff;
 }
 
+.status-cards {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+}
+
+.status-card {
+  background: var(--row);
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.status-card .pill {
+  white-space: normal;
+}
+
+.status-card .count {
+  font-size: 1.9rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
 .todos,
 .steps {
   list-style: none;

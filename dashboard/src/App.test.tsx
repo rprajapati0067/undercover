@@ -177,6 +177,22 @@ it("shows the queue with every status", async () => {
   expect(within(table).getByText("$1,500.00")).toBeDefined();
 });
 
+it("counts the claims in each status", async () => {
+  responses["/api/claims"] = [...claims, summary("CLM-1006", "waiting")];
+  render(<App />);
+  const cards = await screen.findByRole("list", { name: "Claims by status" });
+  const counts = within(cards)
+    .getAllByRole("listitem")
+    .map((card) => card.textContent);
+  expect(counts).toEqual([
+    "2Waiting",
+    "1In progress",
+    "1Waiting for sign-off",
+    "1Decided",
+    "1Left for a handler",
+  ]);
+});
+
 it("shows the run's to-do list and summary", async () => {
   render(<App />);
   const list = await screen.findByRole("list", { name: "To-do list" });
