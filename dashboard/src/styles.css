@@ -210,6 +210,17 @@ tbody tr:nth-child(odd) {
   margin-bottom: 1rem;
 }
 
+.run-claims th,
+.run-claims td {
+  padding: 0.4rem 0.35rem;
+}
+
+.run-claims .pill,
+.status-card .pill {
+  white-space: normal;
+  border-radius: 8px;
+}
+
 .status-cards {
   list-style: none;
   padding: 0;
@@ -227,10 +238,6 @@ tbody tr:nth-child(odd) {
   flex-direction: column;
   align-items: flex-start;
   gap: 0.4rem;
-}
-
-.status-card .pill {
-  white-space: normal;
 }
 
 .status-card .count {
@@ -263,6 +270,7 @@ tbody tr:nth-child(odd) {
   font-family: "Instrument Serif", serif;
   font-size: 1.15rem;
   margin: 1rem 0 0;
+  white-space: pre-line;
 }
 
 .decision {
