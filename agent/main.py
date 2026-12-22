@@ -6,7 +6,6 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 import httpx
-from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
@@ -23,9 +22,8 @@ from langgraph.types import Command
 from pydantic import SecretStr
 
 from agent.backend_api import BackendError, call
+from agent.tracing import thread_config
 from backend.payout import Benefit, Line
-
-load_dotenv(override=True)
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
@@ -201,7 +199,7 @@ def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
     )
     result = agent.invoke(
         {"messages": [{"role": "user", "content": f"Work claim {claim_id}."}]},
-        config={"configurable": {"thread_id": thread_id}, "recursion_limit": 100},
+        config=thread_config(thread_id, 100),
     )
     text = reply(result)
     step("reply", text, claim_id)

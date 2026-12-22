@@ -8,6 +8,21 @@ from agent import backend_api, main
 from backend.main import app
 from backend.seed import seed
 
+OUTSIDE_KEYS = (
+    "DATABASE_URL",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+    "LANGFUSE_BASE_URL",
+    "UNDERCOVER_AGENT",
+)
+
+
+@pytest.fixture(autouse=True)
+def no_outside_services(monkeypatch):
+    """Keep every test off Supabase, Langfuse and the agent's service."""
+    for key in OUTSIDE_KEYS:
+        monkeypatch.delenv(key, raising=False)
+
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):

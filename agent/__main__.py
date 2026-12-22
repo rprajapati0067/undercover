@@ -2,10 +2,16 @@
 
 import argparse
 
-from agent.queue_agent import run_one, run_queue
+from dotenv import load_dotenv
+
+load_dotenv(override=True)
+
+from agent import tracing  # noqa: E402
+from agent.queue_agent import run_one, run_queue  # noqa: E402
 
 parser = argparse.ArgumentParser(prog="uv run -m agent")
 parser.add_argument("claim_id", nargs="?", help="work only this claim")
 parser.add_argument("--cap", type=int, default=0, help="work at most this many claims")
 args = parser.parse_args()
 print(run_one(args.claim_id) if args.claim_id else run_queue(args.cap))
+tracing.flush()

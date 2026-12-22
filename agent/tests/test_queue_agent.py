@@ -1,6 +1,7 @@
 import runpy
 import sys
 
+import dotenv
 import pytest
 from langchain_core.messages import AIMessage
 
@@ -159,6 +160,7 @@ def test_report_on_an_approval():
 
 
 def test_command_line(monkeypatch, capsys):
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda override: None)
     monkeypatch.setattr(queue_agent, "run_one", lambda claim_id: f"one {claim_id}")
     monkeypatch.setattr(queue_agent, "run_queue", lambda cap: f"queue {cap}")
     for argv, printed in (

@@ -114,10 +114,10 @@ Brings the rules from `labs/week2day1_payout.py` into the backend and gives the 
 
 Every claim the agent works is traced, in a session named after the claim's thread. Loading `.env` moves out of `agent/main.py` into the entry point, so importing the agent no longer changes the environment.
 
-- [ ] Test: with Langfuse keys set, the claim agent's config has a `CallbackHandler` and `langfuse_session_id` equal to the thread id; without them it has no callbacks
-- [ ] Test: importing `agent.main` doesn't load `.env` (the tests' environment has no `DATABASE_URL` or Langfuse keys)
-- [ ] `uv run -m agent CLM-1001` against a freshly seeded SQLite database (one claim, default model) shows a trace in Langfuse, found through Langfuse's API by its session id, with the model calls and tool calls
-- [ ] `npm run check:python` passes
+- [x] Test: with Langfuse keys set, the claim agent's config has a `CallbackHandler` and `langfuse_session_id` equal to the thread id; without them it has no callbacks
+- [x] Test: importing `agent.main` doesn't load `.env` (the tests' environment has no `DATABASE_URL` or Langfuse keys)
+- [x] `uv run -m agent CLM-1001` against a freshly seeded SQLite database (one claim, default model) shows a trace in Langfuse, found through Langfuse's API by its session id, with the model calls and tool calls. On 2026-12-22: session `CLM-1001-63fb4feb`, one trace with 8 model calls and 19 tool calls, approved and paid $420.00. Langfuse Cloud has removed its v3 sessions API, so the check uses `GET /api/public/v2/observations` filtered on `sessionId`
+- [x] `npm run check:python` passes
 
 ### Phase 3: the records on Supabase
 
