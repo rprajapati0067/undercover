@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test("the queue lists every claim, waiting", async ({ page }) => {
   await page.goto("/");
-  const rows = page.locator("tbody tr");
+  const rows = page
+    .getByRole("table", { name: "Claims queue" })
+    .locator("tbody tr");
   await expect(rows).toHaveCount(25);
   await expect(rows.getByText("Waiting", { exact: true })).toHaveCount(25);
 });

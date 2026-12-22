@@ -224,21 +224,34 @@ def run_queue(
     )
 
 
-def run_one(claim_id: str, llm: BaseChatModel | None = None) -> str:
-    """Work one named claim in a run of its own and return its line."""
-    status = call("GET", f"/api/claims/{claim_id}")["status"]
-    if status != "waiting":
-        return f"{claim_id} is {status}, not waiting."
-    run_id = call("POST", "/api/runs", {"cap": 1})["run_id"]
-    line = work_claim(run_id, claim_id, llm)
-    if call("GET", f"/api/claims/{claim_id}")["status"] == "waiting":
+def todo(claim_id: str, status: str) -> dict[str, str]:
+    """A to-do item for one named claim."""
+    return {"claim_id": claim_id, "title": f"Work {claim_id}", "status": status}
+
+
+def run_claims(claim_ids: list[str], llm: BaseChatModel | None = None) -> str:
+    """Work the named claims in one run, retrying each once, and return their lines."""
+    statuses = {c["claim_id"]: c["status"] for c in call("GET", "/api/claims")}
+    skipped = [
+        f"{claim_id} is {statuses[claim_id]}, not waiting."
+        for claim_id in claim_ids
+        if statuses[claim_id] != "waiting"
+    ]
+    waiting = [claim_id for claim_id in claim_ids if statuses[claim_id] == "waiting"]
+    if not waiting:
+        return "\n".join(skipped)
+    run_id = call("POST", "/api/runs", {"cap": len(waiting)})["run_id"]
+    items = {claim_id: todo(claim_id, "todo") for claim_id in waiting}
+    lines = []
+    for claim_id in waiting:
+        items[claim_id] = todo(claim_id, "in_progress")
+        call("PUT", f"/api/runs/{run_id}/todos", {"items": list(items.values())})
         line = work_claim(run_id, claim_id, llm)
-    status = call("GET", f"/api/claims/{claim_id}")["status"]
-    todo = {
-        "claim_id": claim_id,
-        "title": f"Work {claim_id}",
-        "status": "handler" if status == "handler" else "done",
-    }
-    call("PUT", f"/api/runs/{run_id}/todos", {"items": [todo]})
-    call("POST", f"/api/runs/{run_id}/finish", {"summary": line})
-    return line
+        if call("GET", f"/api/claims/{claim_id}")["status"] == "waiting":
+            line = work_claim(run_id, claim_id, llm)
+        status = call("GET", f"/api/claims/{claim_id}")["status"]
+        items[claim_id] = todo(claim_id, "handler" if status == "handler" else "done")
+        lines.append(line)
+    call("PUT", f"/api/runs/{run_id}/todos", {"items": list(items.values())})
+    call("POST", f"/api/runs/{run_id}/finish", {"summary": "\n".join(lines)})
+    return "\n".join(skipped + lines)

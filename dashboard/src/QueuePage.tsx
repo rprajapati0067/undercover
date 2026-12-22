@@ -9,7 +9,60 @@ import {
 } from "./api";
 import { usePoll } from "./usePoll";
 
-function RunPanel({ run }: Readonly<{ run: Run | null | undefined }>) {
+const decisionLabels = {
+  approve: "Approved",
+  decline: "Declined",
+  refer: "Referred",
+} as const;
+
+function RunClaims({
+  run,
+  claims,
+}: Readonly<{ run: Run; claims: ClaimSummary[] }>) {
+  const worked = run.claims_started.flatMap((id) =>
+    claims.filter((c) => c.claim_id === id),
+  );
+  if (worked.length === 0) return null;
+  return (
+    <table aria-label="Claims in this run" className="run-claims">
+      <thead>
+        <tr>
+          <th scope="col">Claim</th>
+          <th scope="col">Decision</th>
+          <th scope="col">Payout</th>
+          <th scope="col">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {worked.map((claim) => (
+          <tr key={claim.claim_id}>
+            <td>
+              <a className="mono" href={`#/claims/${claim.claim_id}`}>
+                {claim.claim_id}
+              </a>
+            </td>
+            <td>{claim.decision ? decisionLabels[claim.decision] : "-"}</td>
+            <td className="mono">
+              {claim.decision === "approve" && claim.payout !== null
+                ? money(claim.payout)
+                : "-"}
+            </td>
+            <td>
+              <span className={`pill status-${claim.status}`}>
+                {claim.paid ? "Paid" : claimStatusLabels[claim.status]}
+              </span>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function RunPanel({
+  run,
+  claims,
+}: Readonly<{ run: Run | null | undefined; claims: ClaimSummary[] }>) {
   if (!run) {
     return (
       <section className="panel" aria-labelledby="run-heading">
@@ -29,6 +82,7 @@ function RunPanel({ run }: Readonly<{ run: Run | null | undefined }>) {
         {run.cap ? `capped at ${String(run.cap)} claims` : "whole queue"} ·{" "}
         {done.length} of {run.todos.length} finished
       </p>
+      <RunClaims run={run} claims={claims} />
       <ul className="todos" aria-label="To-do list">
         {run.todos.map((todo) => (
           <li key={todo.claim_id}>
@@ -93,14 +147,14 @@ export function QueuePage() {
   const run = usePoll<Run | null>("/api/runs/current");
   return (
     <div className="queue">
-      <RunPanel run={run.data} />
+      <RunPanel run={run.data} claims={claims.data ?? []} />
       <section className="panel" aria-labelledby="queue-heading">
         <h2 id="queue-heading">Queue</h2>
         {claims.failed && (
           <p className="alert">The backend is not responding.</p>
         )}
         {claims.data && <StatusCards claims={claims.data} />}
-        <table>
+        <table aria-label="Claims queue">
           <thead>
             <tr>
               <th scope="col">Claim</th>

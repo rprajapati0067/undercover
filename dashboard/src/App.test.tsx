@@ -164,7 +164,7 @@ afterEach(() => {
 
 it("shows the queue with every status", async () => {
   render(<App />);
-  const table = await screen.findByRole("table");
+  const table = await screen.findByRole("table", { name: "Claims queue" });
   for (const status of [
     "Decided",
     "In progress",
@@ -175,6 +175,26 @@ it("shows the queue with every status", async () => {
     expect(within(table).getAllByText(status).length).toBeGreaterThan(0);
   }
   expect(within(table).getByText("$1,500.00")).toBeDefined();
+});
+
+it("lists the claims in the current run with their outcomes", async () => {
+  render(<App />);
+  const table = await screen.findByRole("table", {
+    name: "Claims in this run",
+  });
+  const rows = within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    );
+  expect(rows).toEqual([
+    ["CLM-1001", "Approved", "$420.00", "Paid"],
+    ["CLM-1002", "-", "-", "In progress"],
+    ["CLM-1005", "-", "-", "Left for a handler"],
+  ]);
 });
 
 it("counts the claims in each status", async () => {
@@ -318,7 +338,7 @@ it("shows the instructions, read only", async () => {
 
 it("follows the links between pages", async () => {
   render(<App />);
-  await screen.findByRole("table");
+  await screen.findByRole("table", { name: "Claims queue" });
   window.location.hash = "#/instructions";
   window.dispatchEvent(new HashChangeEvent("hashchange"));
   expect(await screen.findByText("Plan the queue.")).toBeDefined();
