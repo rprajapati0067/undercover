@@ -49,6 +49,9 @@ claims = Table(
     Column("section", Text),
     Column("paid", Boolean, nullable=False, default=False),
     Column("signed_off_by", String),
+    Column("signed_off_at", String),
+    Column("paid_at", String),
+    Column("thread_id", String),
     Column("error", Text),
 )
 

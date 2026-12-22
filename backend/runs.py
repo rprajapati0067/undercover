@@ -52,7 +52,11 @@ def set_run(db: Connection, run_id: int, **values: Any) -> None:
 @router.post("", operation_id="start_run")
 def start_run(body: NewRun, db: Db) -> dict[str, Any]:
     """Start a run capped at a number of claims, or 0 for the whole queue."""
-    stuck = db.execute(select(claims).where(claims.c.status == "in_progress"))
+    stuck = db.execute(
+        select(claims).where(
+            claims.c.status == "in_progress", claims.c.decision.is_(None)
+        )
+    )
     for row in stuck.mappings().all():
         fail(db, row, "Left in progress by an earlier run")
     db.execute(update(runs).where(runs.c.status == "running").values(status="stopped"))

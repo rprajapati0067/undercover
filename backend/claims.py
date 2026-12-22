@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import Connection, RowMapping, insert, select, update
 
-from backend.db import claims, get_db, record, records, run_claims, runs, steps
+from backend.db import claims, get_db, now, record, records, run_claims, runs, steps
 from backend.payout import Payout, PayoutRequest, work_out_payout
 
 router = APIRouter(prefix="/api/claims")
@@ -17,6 +17,7 @@ MAX_ATTEMPTS = 2
 
 class StartClaim(BaseModel):
     run_id: int
+    thread_id: str
 
 
 class Decision(BaseModel):
@@ -74,9 +75,17 @@ def summary(row: RowMapping) -> dict[str, Any]:
             "reason",
             "section",
             "signed_off_by",
+            "signed_off_at",
+            "paid_at",
+            "thread_id",
             "error",
         )
     } | {"paid": bool(row["paid"])}
+
+
+def approval_limit(db: Connection) -> float:
+    """Return the payout above which a handler must sign off."""
+    return record(db, "company", "company")["payout_approval_limit"]
 
 
 def add(db: Connection, claim_id: str, kind: str, text: str) -> None:
@@ -93,7 +102,14 @@ def fail(db: Connection, row: RowMapping, error: str) -> str:
     """Count a failed attempt: back to the queue, or to a handler the second time."""
     attempts = row["attempts"] + 1
     status = "handler" if attempts >= MAX_ATTEMPTS else "waiting"
-    change(db, row["claim_id"], status=status, attempts=attempts, error=error)
+    change(
+        db,
+        row["claim_id"],
+        status=status,
+        attempts=attempts,
+        error=error,
+        thread_id=None,
+    )
     add(db, row["claim_id"], "error", f"Attempt {attempts} failed: {error}")
     return status
 
@@ -175,61 +191,77 @@ def start_claim(claim_id: str, body: StartClaim, db: Db) -> dict[str, Any]:
         )
     if claim_id not in started:
         db.execute(insert(run_claims).values(run_id=body.run_id, claim_id=claim_id))
-    change(db, claim_id, status="in_progress", run_id=body.run_id)
+    change(
+        db, claim_id, status="in_progress", run_id=body.run_id, thread_id=body.thread_id
+    )
     return summary(find(db, claim_id))
 
 
 @router.post("/{claim_id}/decision", operation_id="record_decision")
 def record_decision(claim_id: str, body: Decision, db: Db) -> dict[str, Any]:
-    """Record the decision on a claim in progress."""
+    """Record the decision on a claim in progress, or return it if already recorded."""
     row = find(db, claim_id)
+    if row["decision"] is not None:
+        if (row["decision"], row["payout"]) == (body.decision, body.payout):
+            return summary(row)
+        raise HTTPException(
+            409,
+            f"{claim_id} is already decided: {row['decision']}, decisions are final",
+        )
     expect_status(row, "in_progress")
     if body.decision != "approve" and body.payout != 0:
         raise HTTPException(422, "Only an approval has a payout")
-    limit = record(db, "company", "company")["payout_approval_limit"]
-    over = body.decision == "approve" and body.payout > limit
-    change(
-        db,
-        claim_id,
-        status="awaiting_signoff" if over else "decided",
-        **body.model_dump(),
-    )
+    if body.decision != "approve":
+        status = "decided"
+    elif body.payout > approval_limit(db):
+        status = "awaiting_signoff"
+    else:
+        status = "in_progress"
+    change(db, claim_id, status=status, **body.model_dump())
     return summary(find(db, claim_id))
 
 
 @router.post("/{claim_id}/pay", operation_id="pay_claim")
 def pay_claim(claim_id: str, body: Payment, db: Db) -> dict[str, Any]:
-    """Pay an approved claim its payout."""
+    """Pay an approved claim its payout, or return it if already paid."""
     row = find(db, claim_id)
     if row["decision"] != "approve":
         raise HTTPException(409, f"{claim_id} is not approved")
-    if row["paid"]:
-        raise HTTPException(409, f"{claim_id} is already paid")
-    if row["status"] == "awaiting_signoff":
-        raise HTTPException(409, f"{claim_id} waits for a handler's sign-off")
     if body.amount != row["payout"]:
         raise HTTPException(409, f"The payout on {claim_id} is {row['payout']:.2f}")
-    change(db, claim_id, paid=True)
+    if row["paid"]:
+        return summary(row)
+    if row["payout"] > approval_limit(db) and row["signed_off_by"] is None:
+        raise HTTPException(409, f"{claim_id} waits for a handler's sign-off")
+    change(db, claim_id, status="decided", paid=True, paid_at=now())
     return summary(find(db, claim_id))
 
 
 @router.post("/{claim_id}/signoff", operation_id="sign_off")
 def sign_off(claim_id: str, body: SignOff, db: Db) -> dict[str, Any]:
-    """Sign off a payout over the limit and release the payment."""
+    """Sign off a payout over the limit, so the agent can pay it."""
     row = find(db, claim_id)
     expect_status(row, "awaiting_signoff")
     handler = record(db, "handlers", body.handler_id)
     if handler is None or not handler["can_approve_over_limit"]:
         raise HTTPException(403, f"{body.handler_id} cannot sign off this payout")
-    change(db, claim_id, status="decided", paid=True, signed_off_by=body.handler_id)
+    change(
+        db,
+        claim_id,
+        status="in_progress",
+        signed_off_by=body.handler_id,
+        signed_off_at=now(),
+    )
     return summary(find(db, claim_id))
 
 
 @router.post("/{claim_id}/fail", operation_id="fail_claim")
 def fail_claim(claim_id: str, body: Failure, db: Db) -> dict[str, Any]:
-    """Record a failed attempt on a claim in progress."""
+    """Record a failed attempt on a claim in progress that has no decision yet."""
     row = find(db, claim_id)
     expect_status(row, "in_progress")
+    if row["decision"] is not None:
+        raise HTTPException(409, f"{claim_id} is already decided")
     fail(db, row, body.error)
     return summary(find(db, claim_id))
 

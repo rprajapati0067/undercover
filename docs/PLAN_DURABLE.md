@@ -135,19 +135,19 @@ Moves the backend to SQLAlchemy Core with the same behavior, so this phase chang
 
 Replaces `create_agent` for the claim agent with the hand-written graph and the checkpointer, and changes the backend's lifecycle to match: sign-off no longer pays, paying is the graph's `pay` node, and repeats count as done. The claim instructions lose `pay_claim`.
 
-- [ ] Test on a stub model: a claim under the limit is read, decided and paid by the `pay` node; it ends `decided`, paid once, with `paid_at`
-- [ ] Test: the steps are recorded as before (tools, sections read, the reply), and a refusal reaches the model as `Refused: ...`
-- [ ] Test: the stub model approves $1,500; the graph stops at `signoff` with an interrupt, the claim is `awaiting_signoff` and unpaid
-- [ ] Test: the sign-off records the handler and the time and puts the claim `in_progress`, unpaid; `carry_on` resumes the graph, which pays it; carrying it on again pays nothing more
-- [ ] Test: paying a claim over the limit without a sign-off is still refused, whatever calls it
-- [ ] Test: a decline or referral ends the graph with no payment
-- [ ] Test: a graph stopped partway (a stub model that raises a stop after three steps) carries on from its last saved step with `carry_on`: earlier steps are not repeated, the attempts stay the same and there is one decision
-- [ ] Test: a claim whose graph raises an error fails, goes back in the queue with its thread cleared, and the next attempt runs on a new thread
-- [ ] Test: the graph stops after 30 model calls and the claim counts as a failure
-- [ ] Test: a model timeout is retried by the node's retry policy with no failed attempt
-- [ ] Tests: a repeat of the recorded decision returns the claim; a different decision on a decided claim returns 409; a repeat payment returns the claim
-- [ ] The graph's Mermaid diagram (`graph.get_graph().draw_mermaid()`) shows the nodes and edges above
-- [ ] `npm run check` passes
+- [x] Test on a stub model: a claim under the limit is read, decided and paid by the `pay` node; it ends `decided`, paid once, with `paid_at`
+- [x] Test: the steps are recorded as before (tools, sections read, the reply), and a refusal reaches the model as `Refused: ...`
+- [x] Test: the stub model approves $1,500; the graph stops at `signoff` with an interrupt, the claim is `awaiting_signoff` and unpaid
+- [x] Test: the sign-off records the handler and the time and puts the claim `in_progress`, unpaid; `carry_on` resumes the graph, which pays it; carrying it on again pays nothing more
+- [x] Test: paying a claim over the limit without a sign-off is still refused, whatever calls it (`test_payment_over_the_limit_needs_signoff` in the backend; the graph pays only when the backend's status allows)
+- [x] Test: a decline or referral ends the graph with no payment
+- [x] Test: a graph stopped partway (a stub model that raises a stop after three steps) carries on from its last saved step with `carry_on`: earlier steps are not repeated, the attempts stay the same and there is one decision
+- [x] Test: a claim whose graph raises an error fails, goes back in the queue with its thread cleared, and the next attempt runs on a new thread
+- [x] Test: the graph stops after 30 model calls and the claim counts as a failure
+- [x] Test: a model timeout is retried by the node's retry policy with no failed attempt
+- [x] Tests: a repeat of the recorded decision returns the claim; a different decision on a decided claim returns 409; a repeat payment returns the claim
+- [x] The graph's Mermaid diagram (`graph.get_graph().draw_mermaid()`) shows the nodes and edges above
+- [x] `npm run check` passes
 
 ### Phase 5: the agent's service and carrying on after a restart
 

@@ -6,7 +6,8 @@ ROOT = Path(__file__).parent.parent.parent
 
 
 def start(client, claim_id, run_id):
-    return client.post(f"/api/claims/{claim_id}/start", json={"run_id": run_id})
+    body = {"run_id": run_id, "thread_id": f"{claim_id}-thread"}
+    return client.post(f"/api/claims/{claim_id}/start", json=body)
 
 
 def decide(client, claim_id, decision="approve", payout=420.0):
@@ -50,7 +51,9 @@ def test_unknown_claim(client):
 
 def test_start_claim(client, new_run):
     run_id = new_run()
-    assert start(client, "CLM-1001", run_id).json()["status"] == "in_progress"
+    claim = start(client, "CLM-1001", run_id).json()
+    assert claim["status"] == "in_progress"
+    assert claim["thread_id"] == "CLM-1001-thread"
     assert start(client, "CLM-1001", run_id).status_code == 409
 
 
@@ -61,8 +64,23 @@ def test_start_needs_a_running_run(client):
 def test_decision_only_from_in_progress(client, new_run):
     assert decide(client, "CLM-1001").status_code == 409
     start(client, "CLM-1001", new_run())
-    assert decide(client, "CLM-1001").json()["status"] == "decided"
-    assert decide(client, "CLM-1001").status_code == 409
+    assert decide(client, "CLM-1001", "refer", 0).json()["status"] == "decided"
+
+
+def test_a_repeated_decision_counts_as_done(client, new_run):
+    start(client, "CLM-1001", new_run())
+    first = decide(client, "CLM-1001", "decline", 0).json()
+    assert decide(client, "CLM-1001", "decline", 0).json() == first
+    response = decide(client, "CLM-1001", "approve", 420.0)
+    assert response.status_code == 409
+    assert "decisions are final" in response.json()["detail"]
+
+
+def test_approval_stays_in_progress_until_paid(client, new_run):
+    start(client, "CLM-1001", new_run())
+    claim = decide(client, "CLM-1001").json()
+    assert claim["status"] == "in_progress"
+    assert claim["paid"] is False
 
 
 def test_decline_has_no_payout(client, new_run):
@@ -83,8 +101,19 @@ def test_pay_claim(client, new_run):
     decide(client, "CLM-1001")
     pay = "/api/claims/CLM-1001/pay"
     assert client.post(pay, json={"amount": 400.0}).status_code == 409
-    assert client.post(pay, json={"amount": 420.0}).json()["paid"] is True
-    assert client.post(pay, json={"amount": 420.0}).status_code == 409
+    paid = client.post(pay, json={"amount": 420.0}).json()
+    assert paid["paid"] is True
+    assert paid["status"] == "decided"
+    assert paid["paid_at"]
+
+
+def test_a_repeated_payment_counts_as_done(client, new_run):
+    start(client, "CLM-1001", new_run())
+    decide(client, "CLM-1001")
+    pay = "/api/claims/CLM-1001/pay"
+    first = client.post(pay, json={"amount": 420.0}).json()
+    assert client.post(pay, json={"amount": 420.0}).json() == first
+    assert client.post(pay, json={"amount": 400.0}).status_code == 409
 
 
 def test_cannot_pay_a_decline(client, new_run):
@@ -105,10 +134,13 @@ def test_payment_over_the_limit_needs_signoff(client, new_run):
     signoff = "/api/claims/CLM-1001/signoff"
     assert client.post(signoff, json={"handler_id": "HND-99"}).status_code == 403
     claim = client.post(signoff, json={"handler_id": "HND-01"}).json()
-    assert claim["status"] == "decided"
-    assert claim["paid"] is True
+    assert claim["status"] == "in_progress"
+    assert claim["paid"] is False
     assert claim["signed_off_by"] == "HND-01"
-    assert client.post(pay, json={"amount": 1500.0}).status_code == 409
+    assert claim["signed_off_at"]
+    assert client.post(signoff, json={"handler_id": "HND-01"}).status_code == 409
+    paid = client.post(pay, json={"amount": 1500.0}).json()
+    assert (paid["status"], paid["paid"]) == ("decided", True)
 
 
 @pytest.mark.parametrize(("failures", "status"), [(1, "waiting"), (2, "handler")])
@@ -122,6 +154,14 @@ def test_fail_claim(client, new_run, failures, status):
         ).json()
     assert claim["status"] == status
     assert claim["attempts"] == failures
+    assert claim["thread_id"] is None
+
+
+def test_a_decided_claim_cannot_fail(client, new_run):
+    start(client, "CLM-1001", new_run())
+    decide(client, "CLM-1001")
+    response = client.post("/api/claims/CLM-1001/fail", json={"error": "timeout"})
+    assert response.status_code == 409
 
 
 def test_fail_only_from_in_progress(client):

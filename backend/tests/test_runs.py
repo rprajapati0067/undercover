@@ -1,5 +1,6 @@
 def start(client, claim_id, run_id):
-    return client.post(f"/api/claims/{claim_id}/start", json={"run_id": run_id})
+    body = {"run_id": run_id, "thread_id": f"{claim_id}-thread"}
+    return client.post(f"/api/claims/{claim_id}/start", json=body)
 
 
 def finish(client, run_id):

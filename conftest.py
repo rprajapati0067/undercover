@@ -4,7 +4,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
-from agent import backend_api, main
+from agent import backend_api, checkpoint, main
 from backend.main import app
 from backend.seed import seed
 
@@ -51,7 +51,7 @@ class StubModel(GenericFakeChatModel):
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         reply = next(self.messages)
-        if isinstance(reply, Exception):
+        if isinstance(reply, BaseException):
             raise reply
         if isinstance(reply, str):
             reply = AIMessage(content=reply)
@@ -68,6 +68,7 @@ def agent_backend(client, monkeypatch):
     """Point the agent at the test backend, with no waits between retries."""
     monkeypatch.setattr(backend_api, "backend", lambda: TestClient(app))
     monkeypatch.setattr(main, "RETRY_DELAY", 0)
+    checkpoint.checkpointer.cache_clear()
     return client
 
 

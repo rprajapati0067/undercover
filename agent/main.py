@@ -1,27 +1,29 @@
-"""The UnderCover Agent: the claim agent that works one claim."""
+"""The UnderCover Agent: the claim agent, a LangGraph graph that works one claim."""
 
 import json
 import os
-from collections.abc import Callable
-from typing import Any, Literal
+from typing import Annotated, Any, Literal, TypedDict, cast
 
 import httpx
-from langchain.agents import create_agent
-from langchain.agents.middleware import (
-    AgentMiddleware,
-    ModelCallLimitMiddleware,
-    ModelRetryMiddleware,
-    ToolRetryMiddleware,
-)
-from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    AnyMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolCall,
+    ToolMessage,
+)
 from langchain_core.tools import BaseTool, tool
 from langchain_openai import ChatOpenAI
-from langgraph.types import Command
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import RetryPolicy, interrupt
 from pydantic import SecretStr
 
 from agent.backend_api import BackendError, call
+from agent.checkpoint import checkpointer
 from agent.tracing import thread_config
 from backend.payout import Benefit, Line
 
@@ -29,11 +31,11 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
 MODEL_TIMEOUT = 120
 RETRY_DELAY = 2.0
+MODEL_ATTEMPTS = 3
 CLAIM_MODEL_CALLS = 30
+RECURSION_LIMIT = 100
 DOCUMENT_NAMES = {"wording": "Policy wording", "manual": "Claims manual"}
 Document = Literal["wording", "manual"]
-Middleware = AgentMiddleware[Any, Any, Any]
-ToolHandler = Callable[[ToolCallRequest], ToolMessage | Command]
 
 
 def model() -> ChatOpenAI:
@@ -47,58 +49,6 @@ def model() -> ChatOpenAI:
         timeout=MODEL_TIMEOUT,
         max_retries=0,
     )
-
-
-def resilience() -> list[Middleware]:
-    """Retry model errors and timeouts, and backend calls that did not get through."""
-    return [
-        ToolRetryMiddleware(
-            retry_on=(httpx.TransportError,),
-            initial_delay=RETRY_DELAY,
-            jitter=False,
-        ),
-        ModelRetryMiddleware(
-            on_failure="error", initial_delay=RETRY_DELAY, jitter=False
-        ),
-    ]
-
-
-class Refusals(AgentMiddleware):
-    """Pass the backend's refusals back to the model, so it can act on them."""
-
-    def wrap_tool_call(
-        self, request: ToolCallRequest, handler: ToolHandler
-    ) -> ToolMessage | Command:
-        try:
-            return handler(request)
-        except BackendError as error:
-            return ToolMessage(
-                content=f"Refused: {error}",
-                tool_call_id=request.tool_call["id"],
-                status="error",
-            )
-
-
-class ClaimSteps(AgentMiddleware):
-    """Record each tool call on the claim as a step, and each section read."""
-
-    def __init__(self, claim_id: str) -> None:
-        super().__init__()
-        self.claim_id = claim_id
-
-    def wrap_tool_call(
-        self, request: ToolCallRequest, handler: ToolHandler
-    ) -> ToolMessage | Command:
-        result = handler(request)
-        name, args = request.tool_call["name"], request.tool_call["args"]
-        content = result.text if isinstance(result, ToolMessage) else str(result)
-        if name == "read_section" and not content.startswith("Refused"):
-            title = json.loads(content)["title"]
-            document = DOCUMENT_NAMES[args["document"]]
-            step("read", f"{document} section {args['number']}: {title}", self.claim_id)
-        else:
-            step("tool", f"{name} {json.dumps(args)} -> {content[:500]}", self.claim_id)
-        return result
 
 
 def step(kind: str, text: str, claim_id: str) -> None:
@@ -156,21 +106,7 @@ def claim_tools(claim_id: str) -> list[BaseTool]:
         }
         return json.dumps(call("POST", f"/api/claims/{claim_id}/decision", body))
 
-    @tool
-    def pay_claim(amount: float) -> str:
-        """Pay an approved claim its payout."""
-        return json.dumps(
-            call("POST", f"/api/claims/{claim_id}/pay", {"amount": amount})
-        )
-
-    return [
-        get_claim,
-        list_sections,
-        read_section,
-        calculate_payout,
-        record_decision,
-        pay_claim,
-    ]
+    return [get_claim, list_sections, read_section, calculate_payout, record_decision]
 
 
 def instructions(name: str) -> str:
@@ -183,24 +119,142 @@ def reply(result: dict[str, Any]) -> str:
     return result["messages"][-1].text
 
 
+class ClaimState(TypedDict):
+    """What the graph keeps for one claim."""
+
+    messages: Annotated[list[AnyMessage], add_messages]
+    claim_id: str
+    model_calls: int
+    decision: str | None
+    payout: float
+    status: str
+
+
+def use_tool(tools: dict[str, BaseTool], request: ToolCall, claim_id: str) -> str:
+    """Run one tool call, record it as a step and return its result for the model."""
+    name, args = request["name"], request["args"]
+    try:
+        content = str(tools[name].invoke(args))
+    except BackendError as error:
+        content = f"Refused: {error}"
+    except KeyError:
+        content = f"Refused: there is no tool called {name}"
+    if name == "read_section" and not content.startswith("Refused"):
+        title = json.loads(content)["title"]
+        document = DOCUMENT_NAMES[args["document"]]
+        step("read", f"{document} section {args['number']}: {title}", claim_id)
+    else:
+        step("tool", f"{name} {json.dumps(args)} -> {content[:500]}", claim_id)
+    return content
+
+
+def after_agent(state: ClaimState) -> str:
+    """Run the tools the model asked for, or move on once it has finished."""
+    last = state["messages"][-1]
+    asked = isinstance(last, AIMessage) and last.tool_calls
+    if asked and state["model_calls"] < CLAIM_MODEL_CALLS:
+        return "tools"
+    return "outcome"
+
+
+def after_outcome(state: ClaimState) -> str:
+    """Pay an approval, after a sign-off when the backend asks for one."""
+    if state["decision"] != "approve":
+        return END
+    if state["status"] == "awaiting_signoff":
+        return "signoff"
+    return "pay" if state["status"] == "in_progress" else END
+
+
+def graph(claim_id: str, llm: BaseChatModel) -> CompiledStateGraph:
+    """Build the claim agent's graph for one claim, saving progress after every step."""
+    tools = {t.name: t for t in claim_tools(claim_id)}
+    model_with_tools = llm.bind_tools(list(tools.values()))
+
+    def agent(state: ClaimState) -> dict[str, Any]:
+        """Call the model with the claim instructions and the work so far."""
+        system = SystemMessage(instructions("claim"))
+        message = model_with_tools.invoke([system, *state["messages"]])
+        return {"messages": [message], "model_calls": state["model_calls"] + 1}
+
+    def run_tools(state: ClaimState) -> dict[str, Any]:
+        """Run the tools the model asked for, recording each as a step."""
+        last = cast(AIMessage, state["messages"][-1])
+        return {
+            "messages": [
+                ToolMessage(
+                    use_tool(tools, request, claim_id), tool_call_id=request["id"]
+                )
+                for request in last.tool_calls
+            ]
+        }
+
+    def outcome(state: ClaimState) -> dict[str, Any]:
+        """Record the agent's reply and read back what the backend made of the claim."""
+        step("reply", state["messages"][-1].text, claim_id)
+        claim = call("GET", f"/api/claims/{claim_id}")
+        return {
+            "decision": claim["decision"],
+            "payout": claim["payout"] or 0.0,
+            "status": claim["status"],
+        }
+
+    def signoff(state: ClaimState) -> dict[str, Any]:
+        """Wait for a handler to sign off the payout."""
+        answer = interrupt({"claim_id": claim_id, "payout": state["payout"]})
+        text = f"Signed off by {answer['handler_id']} at {answer['signed_off_at']}"
+        step("tool", text, claim_id)
+        return {}
+
+    def pay(state: ClaimState) -> dict[str, Any]:
+        """Pay the approved payout through the backend."""
+        body = {"amount": state["payout"]}
+        claim = call("POST", f"/api/claims/{claim_id}/pay", body)
+        step("tool", f"Paid ${state['payout']:,.2f} at {claim['paid_at']}", claim_id)
+        return {"status": claim["status"]}
+
+    builder = StateGraph(ClaimState)
+    builder.add_node(
+        "agent",
+        agent,
+        retry_policy=RetryPolicy(
+            initial_interval=RETRY_DELAY,
+            max_attempts=MODEL_ATTEMPTS,
+            jitter=False,
+            retry_on=Exception,
+        ),
+    )
+    builder.add_node(
+        "tools",
+        run_tools,
+        retry_policy=RetryPolicy(
+            initial_interval=RETRY_DELAY, jitter=False, retry_on=httpx.TransportError
+        ),
+    )
+    builder.add_node("outcome", outcome)
+    builder.add_node("signoff", signoff)
+    builder.add_node("pay", pay)
+
+    builder.add_edge(START, "agent")
+    builder.add_conditional_edges("agent", after_agent, ["tools", "outcome"])
+    builder.add_edge("tools", "agent")
+    builder.add_conditional_edges("outcome", after_outcome, ["signoff", "pay", END])
+    builder.add_edge("signoff", "pay")
+    builder.add_edge("pay", END)
+    return builder.compile(checkpointer=checkpointer())
+
+
 def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
-    """Work one claim from a clean start and return the agent's final reply."""
-    middleware: list[Middleware] = [
-        ClaimSteps(claim_id),
-        Refusals(),
-        *resilience(),
-        ModelCallLimitMiddleware(run_limit=CLAIM_MODEL_CALLS, exit_behavior="end"),
-    ]
-    agent = create_agent(
-        llm or model(),
-        tools=claim_tools(claim_id),
-        system_prompt=instructions("claim"),
-        middleware=middleware,
+    """Work one claim on a new thread and return the agent's last reply."""
+    start: ClaimState = {
+        "messages": [HumanMessage(f"Work claim {claim_id}.")],
+        "claim_id": claim_id,
+        "model_calls": 0,
+        "decision": None,
+        "payout": 0.0,
+        "status": "in_progress",
+    }
+    result = graph(claim_id, llm or model()).invoke(
+        start, thread_config(thread_id, RECURSION_LIMIT), durability="sync"
     )
-    result = agent.invoke(
-        {"messages": [{"role": "user", "content": f"Work claim {claim_id}."}]},
-        config=thread_config(thread_id, 100),
-    )
-    text = reply(result)
-    step("reply", text, claim_id)
-    return text
+    return reply(result)

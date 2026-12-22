@@ -153,10 +153,12 @@ def test_run_one_retries_once(agent_backend, stub):
 
 def test_report_on_an_approval():
     approved = {"claim_id": "CLM-1001", "decision": "approve", "payout": 1250.0}
-    assert queue_agent.report(approved | {"paid": True}) == (
-        "CLM-1001: approve, payout $1,250.00, paid"
-    )
-    assert queue_agent.report(approved | {"paid": False}).endswith("sign-off")
+    paid = approved | {"paid": True, "status": "decided"}
+    assert queue_agent.report(paid) == "CLM-1001: approve, payout $1,250.00, paid"
+    held = approved | {"paid": False, "status": "awaiting_signoff"}
+    assert queue_agent.report(held).endswith("sign-off")
+    unpaid = approved | {"paid": False, "status": "in_progress"}
+    assert queue_agent.report(unpaid).endswith("not yet paid")
 
 
 def test_command_line(monkeypatch, capsys):

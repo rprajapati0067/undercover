@@ -1,17 +1,26 @@
+import pytest
 from langchain_core.messages import AIMessage
 from openai import APITimeoutError
 
-from agent import main
-from conftest import ask
+from agent import main, queue_agent
+from conftest import StubModel, ask
 
 
 def steps(client, claim_id="CLM-1001"):
     return client.get(f"/api/claims/{claim_id}/steps").json()
 
 
-def start(client, claim_id="CLM-1001"):
-    run_id = client.post("/api/runs", json={"cap": 0}).json()["run_id"]
-    client.post(f"/api/claims/{claim_id}/start", json={"run_id": run_id})
+def claim(client, claim_id="CLM-1001"):
+    return client.get(f"/api/claims/{claim_id}").json()
+
+
+def new_run(client):
+    return client.post("/api/runs", json={"cap": 0}).json()["run_id"]
+
+
+def start(client, claim_id="CLM-1001", thread_id="thread-1"):
+    body = {"run_id": new_run(client), "thread_id": thread_id}
+    client.post(f"/api/claims/{claim_id}/start", json=body)
 
 
 def approve(payout):
@@ -24,7 +33,27 @@ def approve(payout):
     )
 
 
-def test_works_a_claim(agent_backend, stub):
+def decline():
+    return ask(
+        "record_decision",
+        decision="decline",
+        payout=0,
+        reason="Not covered.",
+        section="9. General exclusions",
+    )
+
+
+def state(thread_id="thread-1"):
+    agent = main.graph("CLM-1001", StubModel(messages=iter([])))
+    return agent.get_state({"configurable": {"thread_id": thread_id}})
+
+
+def sign_off(client):
+    body = {"handler_id": "HND-01"}
+    return client.post("/api/claims/CLM-1001/signoff", json=body).json()
+
+
+def test_works_a_claim_and_pays_it(agent_backend, stub):
     start(agent_backend)
     llm = stub(
         ask("get_claim"),
@@ -32,60 +61,35 @@ def test_works_a_claim(agent_backend, stub):
         ask("read_section", document="wording", number="3"),
         ask("read_section", document="manual", number="10"),
         approve(420.0),
-        ask("pay_claim", amount=420.0),
-        AIMessage(content="Approved and paid $420.00."),
+        AIMessage(content="Approved $420.00."),
     )
-    assert main.run("CLM-1001", "thread-1", llm) == "Approved and paid $420.00."
-    claim = agent_backend.get("/api/claims/CLM-1001").json()
-    assert claim["status"] == "decided"
-    assert claim["paid"] is True
+    assert main.run("CLM-1001", "thread-1", llm) == "Approved $420.00."
+    worked = claim(agent_backend)
+    assert (worked["status"], worked["paid"]) == ("decided", True)
+    assert worked["paid_at"]
+    recorded = steps(agent_backend)
+    assert recorded[-2]["kind"] == "reply"
+    assert recorded[-1]["text"].startswith("Paid $420.00 at ")
 
 
-def test_records_steps_and_sections_read(agent_backend, stub):
+def test_records_steps_sections_and_refusals(agent_backend, stub):
     start(agent_backend)
     llm = stub(
         ask("get_claim"),
         ask("read_section", document="wording", number="3"),
-        ask("read_section", document="manual", number="10"),
+        ask("read_section", document="manual", number="99"),
+        ask("pay_claim", amount=420.0),
         AIMessage(content="Done."),
     )
     main.run("CLM-1001", "thread-1", llm)
     recorded = steps(agent_backend)
-    assert [s["kind"] for s in recorded] == ["tool", "read", "read", "reply"]
+    assert [s["kind"] for s in recorded] == ["tool", "read", "tool", "tool", "reply"]
     assert recorded[0]["text"].startswith("get_claim")
     assert recorded[1]["text"] == "Policy wording section 3: Trip Delay"
-    assert recorded[2]["text"] == "Claims manual section 10: Meals without receipts"
-
-
-def test_large_payout_is_blocked(agent_backend, stub):
-    start(agent_backend)
-    llm = stub(
-        approve(1500.0),
-        ask("pay_claim", amount=1500.0),
-        AIMessage(content="Approved; waiting for sign-off."),
-    )
-    main.run("CLM-1001", "thread-1", llm)
-    claim = agent_backend.get("/api/claims/CLM-1001").json()
-    assert claim["status"] == "awaiting_signoff"
-    assert claim["paid"] is False
-    assert "waits for a handler's sign-off" in steps(agent_backend)[1]["text"]
-
-
-def test_model_error_is_retried(agent_backend, stub):
-    start(agent_backend)
-    llm = stub(APITimeoutError(request=None), AIMessage(content="Done."))  # type: ignore[arg-type]
-    assert main.run("CLM-1001", "thread-1", llm) == "Done."
-    assert agent_backend.get("/api/claims/CLM-1001").json()["attempts"] == 0
-
-
-def test_model_name(monkeypatch):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    monkeypatch.delenv("MODEL_NAME", raising=False)
-    default = main.model()
-    assert default.model_name == "deepseek/deepseek-v4.1-flash"
-    assert default.reasoning_effort == "low"
-    monkeypatch.setenv("MODEL_NAME", "openrouter/free")
-    assert main.model().model_name == "openrouter/free"
+    assert "Refused: No section 99 in the manual" in recorded[2]["text"]
+    assert "Refused: there is no tool called pay_claim" in recorded[3]["text"]
+    tool_replies = [m for m in state().values["messages"] if m.type == "tool"]
+    assert tool_replies[2].text.startswith("Refused")
 
 
 def test_payout_tool(agent_backend, stub):
@@ -109,4 +113,135 @@ def test_payout_tool(agent_backend, stub):
     recorded = steps(agent_backend)
     assert recorded[0]["text"].startswith("calculate_payout")
     assert '"payout": 180.0' in recorded[0]["text"]
-    assert agent_backend.get("/api/claims/CLM-1001").json()["payout"] == 180.0
+    assert claim(agent_backend)["payout"] == 180.0
+
+
+def test_pauses_before_a_payout_over_the_limit(agent_backend, stub):
+    start(agent_backend)
+    main.run("CLM-1001", "thread-1", stub(approve(1500.0), "Approved $1,500.00."))
+    held = claim(agent_backend)
+    assert (held["status"], held["paid"]) == ("awaiting_signoff", False)
+    saved = state()
+    assert saved.next == ("signoff",)
+    assert saved.interrupts[0].value == {"claim_id": "CLM-1001", "payout": 1500.0}
+
+
+def test_sign_off_resumes_the_claim_and_pays_it_once(agent_backend, stub):
+    start(agent_backend)
+    main.run("CLM-1001", "thread-1", stub(approve(1500.0), "Approved."))
+    assert sign_off(agent_backend)["status"] == "in_progress"
+    line = queue_agent.carry_on("CLM-1001", stub())
+    assert line == "CLM-1001: approve, payout $1,500.00, paid"
+    paid = claim(agent_backend)
+    assert (paid["status"], paid["paid"], paid["signed_off_by"]) == (
+        "decided",
+        True,
+        "HND-01",
+    )
+    assert queue_agent.carry_on("CLM-1001", stub()) == line
+    texts = [s["text"] for s in steps(agent_backend)]
+    assert sum(t.startswith("Paid") for t in texts) == 1
+    assert any(t.startswith("Signed off by HND-01 at ") for t in texts)
+
+
+def test_a_held_claim_waits_until_signed_off(agent_backend, stub):
+    start(agent_backend)
+    main.run("CLM-1001", "thread-1", stub(approve(1500.0), "Approved."))
+    line = queue_agent.carry_on("CLM-1001", stub())
+    assert line.endswith("waiting for a handler's sign-off")
+    assert claim(agent_backend)["paid"] is False
+
+
+def test_a_decline_is_not_paid(agent_backend, stub):
+    start(agent_backend)
+    main.run("CLM-1001", "thread-1", stub(decline(), "Declined."))
+    assert claim(agent_backend)["status"] == "decided"
+    assert not any(s["text"].startswith("Paid") for s in steps(agent_backend))
+    assert state().next == ()
+
+
+def test_a_stopped_claim_carries_on_from_its_last_step(agent_backend, stub):
+    run_id = new_run(agent_backend)
+    llm = stub(
+        ask("get_claim"),
+        ask("read_section", document="wording", number="3"),
+        KeyboardInterrupt(),
+        approve(420.0),
+        "Approved $420.00.",
+    )
+    with pytest.raises(KeyboardInterrupt):
+        queue_agent.work_claim(run_id, "CLM-1001", llm)
+    stopped = claim(agent_backend)
+    assert (stopped["status"], stopped["attempts"]) == ("in_progress", 0)
+    line = queue_agent.work_claim(run_id, "CLM-1001", llm)
+    assert line == "CLM-1001: approve, payout $420.00, paid"
+    worked = claim(agent_backend)
+    assert worked["thread_id"] == stopped["thread_id"]
+    assert worked["attempts"] == 0
+    texts = [s["text"] for s in steps(agent_backend)]
+    assert sum(t.startswith("get_claim") for t in texts) == 1
+    assert sum(t.startswith("record_decision") for t in texts) == 1
+
+
+def test_a_failed_claim_starts_afresh(agent_backend, stub, monkeypatch):
+    threads = []
+    real_run = queue_agent.run
+
+    def run(claim_id, thread_id, llm):
+        threads.append(thread_id)
+        return real_run(claim_id, thread_id, llm)
+
+    monkeypatch.setattr(queue_agent, "run", run)
+    run_id = new_run(agent_backend)
+    failing = stub(ask("get_claim"), *[RuntimeError("provider down")] * 3)
+    assert "Back in the queue" in queue_agent.work_claim(run_id, "CLM-1001", failing)
+    failed = claim(agent_backend)
+    assert (failed["status"], failed["attempts"], failed["thread_id"]) == (
+        "waiting",
+        1,
+        None,
+    )
+    queue_agent.work_claim(run_id, "CLM-1001", stub(decline(), "Declined."))
+    assert threads[0] != threads[1]
+    assert claim(agent_backend)["thread_id"] == threads[1]
+    assert state(threads[1]).values["model_calls"] == 2
+
+
+def test_no_saved_progress_counts_as_a_failure(agent_backend, stub):
+    start(agent_backend, thread_id="lost-thread")
+    line = queue_agent.carry_on("CLM-1001", stub())
+    assert "No saved progress" in line
+    assert claim(agent_backend)["status"] == "waiting"
+
+
+def test_stops_after_30_model_calls(agent_backend, stub):
+    run_id = new_run(agent_backend)
+    llm = stub(*[ask("get_claim") for _ in range(main.CLAIM_MODEL_CALLS)])
+    line = queue_agent.work_claim(run_id, "CLM-1001", llm)
+    assert "Finished without recording a decision" in line
+    calls = [s for s in steps(agent_backend) if s["text"].startswith("get_claim")]
+    assert len(calls) == main.CLAIM_MODEL_CALLS - 1
+
+
+def test_model_error_is_retried(agent_backend, stub):
+    start(agent_backend)
+    llm = stub(APITimeoutError(request=None), AIMessage(content="Done."))  # type: ignore[arg-type]
+    assert main.run("CLM-1001", "thread-1", llm) == "Done."
+    assert claim(agent_backend)["attempts"] == 0
+
+
+def test_the_graph(agent_backend, stub):
+    mermaid = main.graph("CLM-1001", stub()).get_graph().draw_mermaid()
+    for edge in ("agent", "tools", "outcome", "signoff", "pay"):
+        assert edge in mermaid
+    assert "signoff --> pay" in mermaid
+
+
+def test_model_name(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.delenv("MODEL_NAME", raising=False)
+    default = main.model()
+    assert default.model_name == "deepseek/deepseek-v4.1-flash"
+    assert default.reasoning_effort == "low"
+    monkeypatch.setenv("MODEL_NAME", "openrouter/free")
+    assert main.model().model_name == "openrouter/free"

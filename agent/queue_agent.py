@@ -1,15 +1,60 @@
 """The queue agent: one run that works the waiting claims through claim subagents."""
 
 import uuid
-from typing import Literal
+from collections.abc import Callable
+from typing import Any, Literal
 
+import httpx
 from langchain.agents import create_agent
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    ModelRetryMiddleware,
+    ToolRetryMiddleware,
+)
+from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool, tool
+from langgraph.types import Command
 from pydantic import BaseModel
 
+from agent import main
 from agent.backend_api import BackendError, call
-from agent.main import Middleware, Refusals, instructions, model, reply, resilience, run
+from agent.main import RECURSION_LIMIT, graph, instructions, model, reply, run
+from agent.tracing import thread_config
+
+Middleware = AgentMiddleware[Any, Any, Any]
+ToolHandler = Callable[[ToolCallRequest], ToolMessage | Command]
+
+
+def resilience() -> list[Middleware]:
+    """Retry model errors and timeouts, and backend calls that did not get through."""
+    return [
+        ToolRetryMiddleware(
+            retry_on=(httpx.TransportError,),
+            initial_delay=main.RETRY_DELAY,
+            jitter=False,
+        ),
+        ModelRetryMiddleware(
+            on_failure="error", initial_delay=main.RETRY_DELAY, jitter=False
+        ),
+    ]
+
+
+class Refusals(AgentMiddleware):
+    """Pass the backend's refusals back to the model, so it can act on them."""
+
+    def wrap_tool_call(
+        self, request: ToolCallRequest, handler: ToolHandler
+    ) -> ToolMessage | Command:
+        try:
+            return handler(request)
+        except BackendError as error:
+            return ToolMessage(
+                content=f"Refused: {error}",
+                tool_call_id=request.tool_call["id"],
+                status="error",
+            )
 
 
 class Todo(BaseModel):
@@ -23,32 +68,80 @@ def report(claim: dict) -> str:
     line = f"{claim['claim_id']}: {claim['decision']}"
     if claim["decision"] == "approve":
         line += f", payout ${claim['payout']:,.2f}"
-        line += ", paid" if claim["paid"] else ", waiting for a handler's sign-off"
+        if claim["paid"]:
+            line += ", paid"
+        elif claim["status"] == "awaiting_signoff":
+            line += ", waiting for a handler's sign-off"
+        else:
+            line += ", not yet paid"
     return line
 
 
 def failed(claim_id: str, error: str) -> str:
     """Record a failed attempt and describe it in one line."""
+    if call("GET", f"/api/claims/{claim_id}")["decision"]:
+        return f"{claim_id}: decided, then stopped ({error}). It is carried on later."
     claim = call("POST", f"/api/claims/{claim_id}/fail", {"error": error})
     if claim["status"] == "handler":
         return f"{claim_id}: failed twice ({error}). Left for a handler."
     return f"{claim_id}: failed ({error}). Back in the queue to try again."
 
 
-def work_claim(run_id: int, claim_id: str, llm: BaseChatModel | None) -> str:
-    """Hand one claim to a fresh claim agent and report the outcome in one line."""
+def outcome(claim_id: str) -> str:
+    """Report a claim the agent has finished with, or count it as a failure."""
+    claim = call("GET", f"/api/claims/{claim_id}")
+    if claim["status"] == "in_progress" and claim["decision"] is None:
+        return failed(claim_id, "Finished without recording a decision")
+    return report(claim)
+
+
+def error_text(error: Exception) -> str:
+    """Describe an error in a short line."""
+    return f"{type(error).__name__}: {error}"[:300]
+
+
+def carry_on(claim_id: str, llm: BaseChatModel | None = None) -> str:
+    """Carry a claim on from its saved thread: after a stop or a sign-off."""
+    claim = call("GET", f"/api/claims/{claim_id}")
+    if claim["status"] != "in_progress":
+        return report(claim)
+    agent = graph(claim_id, llm or model())
+    config = thread_config(claim["thread_id"], RECURSION_LIMIT)
+    state = agent.get_state(config)
     try:
-        call("POST", f"/api/claims/{claim_id}/start", {"run_id": run_id})
+        if state.interrupts:
+            if claim["signed_off_by"] is None:
+                return report(claim)
+            answer = {
+                "handler_id": claim["signed_off_by"],
+                "signed_off_at": claim["signed_off_at"],
+            }
+            agent.invoke(Command(resume=answer), config, durability="sync")
+        elif state.next:
+            agent.invoke(None, config, durability="sync")
+        else:
+            return failed(claim_id, "No saved progress to carry on from")
+    except Exception as error:  # one bad claim must not stop the run
+        return failed(claim_id, error_text(error))
+    return outcome(claim_id)
+
+
+def work_claim(run_id: int, claim_id: str, llm: BaseChatModel | None) -> str:
+    """Hand one claim to a claim agent and report the outcome in one line."""
+    claim = call("GET", f"/api/claims/{claim_id}")
+    if claim["status"] == "in_progress" and claim["thread_id"]:
+        return carry_on(claim_id, llm)
+    thread_id = f"{claim_id}-{uuid.uuid4().hex[:8]}"
+    try:
+        body = {"run_id": run_id, "thread_id": thread_id}
+        call("POST", f"/api/claims/{claim_id}/start", body)
     except BackendError as error:
         return f"{claim_id}: not started. {error}"
     try:
-        run(claim_id, f"{claim_id}-{uuid.uuid4().hex[:8]}", llm)
+        run(claim_id, thread_id, llm)
     except Exception as error:  # one bad claim must not stop the run
-        return failed(claim_id, f"{type(error).__name__}: {error}"[:300])
-    claim = call("GET", f"/api/claims/{claim_id}")
-    if claim["status"] == "in_progress":
-        return failed(claim_id, "Finished without recording a decision")
-    return report(claim)
+        return failed(claim_id, error_text(error))
+    return outcome(claim_id)
 
 
 def queue_tools(run_id: int, claim_llm: BaseChatModel | None) -> list[BaseTool]:
