@@ -23,3 +23,10 @@ def test_our_schema_is_set_on_the_connection(monkeypatch):
     db.engine_for.__wrapped__("postgresql+psycopg://u:p@h/postgres")
     assert made["connect_args"] == {"options": "-c search_path=undercover"}
     assert made["max_overflow"] == 0
+
+
+def test_a_closed_connection_is_replaced_before_use(monkeypatch):
+    made = {}
+    monkeypatch.setattr(db, "create_engine", lambda url, **kwargs: made.update(kwargs))
+    db.engine_for.__wrapped__("postgresql+psycopg://u:p@h/postgres")
+    assert made["pool_pre_ping"] is True

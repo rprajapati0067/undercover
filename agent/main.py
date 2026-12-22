@@ -20,7 +20,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import RetryPolicy, interrupt
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from agent.backend_api import BackendError, call
 from agent.checkpoint import checkpointer
@@ -139,6 +139,8 @@ def use_tool(tools: dict[str, BaseTool], request: ToolCall, claim_id: str) -> st
         content = f"Refused: {error}"
     except KeyError:
         content = f"Refused: there is no tool called {name}"
+    except ValidationError as error:
+        content = f"Refused: the tool's arguments are not valid. {error}"
     if name == "read_section" and not content.startswith("Refused"):
         title = json.loads(content)["title"]
         document = DOCUMENT_NAMES[args["document"]]

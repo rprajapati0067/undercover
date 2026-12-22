@@ -245,3 +245,17 @@ def test_model_name(monkeypatch):
     assert default.reasoning_effort == "low"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"
+
+
+def test_a_malformed_tool_call_goes_back_to_the_model(agent_backend, stub):
+    start(agent_backend)
+    llm = stub(
+        ask("read_section", document="wording", number=3),
+        decline(),
+        "Declined.",
+    )
+    main.run("CLM-1001", "thread-1", llm)
+    first = steps(agent_backend)[0]["text"]
+    assert first.startswith("read_section")
+    assert "Refused: the tool's arguments are not valid" in first
+    assert claim(agent_backend)["decision"] == "decline"

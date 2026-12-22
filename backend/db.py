@@ -116,6 +116,7 @@ def engine_for(url: str) -> Engine:
         connect_args={"options": f"-c search_path={SCHEMA}"},
         pool_size=POOL_SIZE,
         max_overflow=0,
+        pool_pre_ping=True,  # the pooler closes idle connections
         pool_recycle=300,
     )
 
