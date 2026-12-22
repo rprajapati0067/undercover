@@ -1,6 +1,10 @@
 from pathlib import Path
 
+import httpx
 import pytest
+from sqlalchemy import select
+
+from backend.db import claims, engine
 
 ROOT = Path(__file__).parent.parent.parent
 
@@ -141,6 +145,38 @@ def test_payment_over_the_limit_needs_signoff(client, new_run):
     assert client.post(signoff, json={"handler_id": "HND-01"}).status_code == 409
     paid = client.post(pay, json={"amount": 1500.0}).json()
     assert (paid["status"], paid["paid"]) == ("decided", True)
+
+
+def held(client, new_run):
+    start(client, "CLM-1001", new_run())
+    decide(client, "CLM-1001", payout=1500.0)
+
+
+def test_sign_off_reaches_the_agent_once_saved(client, new_run, monkeypatch):
+    held(client, new_run)
+    seen = []
+
+    def post(url, timeout):
+        with engine().connect() as db:  # a new connection sees only what is saved
+            status = db.execute(
+                select(claims.c.status).where(claims.c.claim_id == "CLM-1001")
+            ).scalar()
+        seen.append((url, status))
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setenv("UNDERCOVER_AGENT", "http://agent.test")
+    client.post("/api/claims/CLM-1001/signoff", json={"handler_id": "HND-01"})
+    assert seen == [("http://agent.test/api/claims/CLM-1001/resume", "in_progress")]
+
+
+def test_sign_off_stands_when_the_agent_is_away(client, new_run):
+    held(client, new_run)
+    response = client.post(
+        "/api/claims/CLM-1001/signoff", json={"handler_id": "HND-01"}
+    )
+    assert response.status_code == 200
+    signed = client.get("/api/claims/CLM-1001").json()
+    assert (signed["status"], signed["signed_off_by"]) == ("in_progress", "HND-01")
 
 
 @pytest.mark.parametrize(("failures", "status"), [(1, "waiting"), (2, "handler")])

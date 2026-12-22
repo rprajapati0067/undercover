@@ -163,6 +163,7 @@ def test_report_on_an_approval():
 
 def test_command_line(monkeypatch, capsys):
     monkeypatch.setattr(dotenv, "load_dotenv", lambda override: None)
+    monkeypatch.setattr(queue_agent, "carry_on_stopped", lambda: ["carried on"])
     monkeypatch.setattr(queue_agent, "run_one", lambda claim_id: f"one {claim_id}")
     monkeypatch.setattr(queue_agent, "run_queue", lambda cap: f"queue {cap}")
     for argv, printed in (
@@ -171,8 +172,33 @@ def test_command_line(monkeypatch, capsys):
     ):
         monkeypatch.setattr(sys, "argv", ["agent", *argv])
         runpy.run_module("agent", run_name="__main__")
-        assert capsys.readouterr().out.strip() == printed
+        assert capsys.readouterr().out.split() == ["carried", "on", *printed.split()]
     monkeypatch.setattr(sys, "argv", ["agent", "--help"])
     with pytest.raises(SystemExit):
         runpy.run_module("agent", run_name="__main__")
     assert "--cap" in capsys.readouterr().out
+
+
+def test_a_stopped_run_is_finished_by_the_next_run(agent_backend, stub):
+    queue = stub(
+        ask("list_waiting_claims"),
+        ask("work_claim", claim_id="CLM-1001"),
+        KeyboardInterrupt(),
+        ask("work_claim", claim_id="CLM-1002"),
+        ask("finish_run", summary="Declined two claims."),
+        AIMessage(content="Finished."),
+    )
+    claims = stub(*declined(), *declined())
+    with pytest.raises(KeyboardInterrupt):
+        queue_agent.run_queue(2, queue, claims)
+    stopped = agent_backend.get("/api/runs/current").json()
+    assert stopped["status"] == "running"
+    summary = queue_agent.run_queue(5, queue, claims)
+    assert summary.endswith("Declined two claims.")
+    assert summary.startswith(f"Finished run {stopped['run_id']}, which was stopped.")
+    finished = agent_backend.get("/api/runs/current").json()
+    assert (finished["run_id"], finished["status"], finished["cap"]) == (
+        stopped["run_id"],
+        "finished",
+        2,
+    )

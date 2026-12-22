@@ -7,6 +7,7 @@ import {
   type ClaimDetail,
   type Handler,
   type Step,
+  when,
 } from "./api";
 import { usePoll } from "./usePoll";
 
@@ -50,6 +51,25 @@ function SignOff({
   );
 }
 
+function Payment({ claim }: Readonly<{ claim: ClaimDetail }>) {
+  const handlers = usePoll<Handler[]>("/api/handlers");
+  const handler =
+    handlers.data?.find((h) => h.handler_id === claim.signed_off_by)?.name ??
+    claim.signed_off_by;
+  return (
+    <>
+      {claim.signed_off_at && (
+        <p className="muted">
+          Signed off by {handler} on {when(claim.signed_off_at)}
+        </p>
+      )}
+      <p className="muted">
+        {claim.paid_at ? `Paid on ${when(claim.paid_at)}` : "Not paid yet"}
+      </p>
+    </>
+  );
+}
+
 function Decision({
   claim,
   onSignedOff,
@@ -75,12 +95,7 @@ function Decision({
       </p>
       <p>{claim.reason}</p>
       <p className="muted">Policy section: {claim.section}</p>
-      {claim.decision === "approve" && (
-        <p className="muted">
-          {claim.paid ? "Paid" : "Not paid"}
-          {claim.signed_off_by && `, signed off by ${claim.signed_off_by}`}
-        </p>
-      )}
+      {claim.decision === "approve" && <Payment claim={claim} />}
       {claim.status === "awaiting_signoff" && (
         <SignOff claimId={claim.claim_id} onDone={onSignedOff} />
       )}

@@ -12,6 +12,9 @@ export interface Outcome {
   reason: string | null;
   section: string | null;
   signed_off_by: string | null;
+  signed_off_at: string | null;
+  paid_at: string | null;
+  thread_id: string | null;
   error: string | null;
   paid: boolean;
 }
@@ -106,6 +109,12 @@ export async function postJson(path: string, body: object): Promise<void> {
   if (!response.ok)
     throw new Error(`${path} returned ${String(response.status)}`);
 }
+
+export const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 
 export const money = (amount: number) =>
   amount.toLocaleString("en-US", { style: "currency", currency: "USD" });

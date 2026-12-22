@@ -153,16 +153,16 @@ Replaces `create_agent` for the claim agent with the hand-written graph and the 
 
 Adds the service on 8002, the backend's call to it after a sign-off, and the CLI's carrying on of stopped claims and runs. The claim page shows who signed off and when, and when the claim was paid. The end-to-end tests use a stand-in for the service on port 8003.
 
-- [ ] `npm run dev` starts the backend, the agent's service and the dashboard, and `GET http://127.0.0.1:8002/api/health` answers
-- [ ] Test: `POST /api/claims/{claim_id}/resume` on the service carries the signed-off claim on and it ends paid
-- [ ] Test: a sign-off calls the service at `UNDERCOVER_AGENT` once it's saved; with the service unreachable the sign-off still returns 200 and stands
-- [ ] Test: `start_run` leaves an `in_progress` claim alone
-- [ ] Test: a CLI run first carries on a stopped claim and a signed-off claim, then works the queue
-- [ ] Test: a queue run that was stopped is carried on by the next run, which finishes it rather than starting a new one
-- [ ] Vitest: the claim page shows the handler and the time of the sign-off, and the payment's time; the queue shows a signed-off claim as in progress
-- [ ] Playwright: on the test database, a claim is put in `awaiting_signoff` through the API, signed off on the dashboard, and the stand-in on 8003 receives the resume for that claim; the page shows the sign-off
-- [ ] Every new `package.json` script is a `uv run` command or a `.mjs` file, and the stand-in is a `.mjs` file
-- [ ] `npm run check` passes with `.env` moved out of the way
+- [x] `npm run dev` starts the backend, the agent's service and the dashboard, and `GET http://127.0.0.1:8002/api/health` answers
+- [x] Test: `POST /api/claims/{claim_id}/resume` on the service carries the signed-off claim on and it ends paid
+- [x] Test: a sign-off calls the service at `UNDERCOVER_AGENT` once it's saved; with the service unreachable the sign-off still returns 200 and stands. The test caught that a background task ran before the request's commit, so the sign-off now commits before it calls the service
+- [x] Test: `start_run` leaves an `in_progress` claim alone
+- [x] Test: a CLI run first carries on a stopped claim and a signed-off claim, then works the queue
+- [x] Test: a queue run that was stopped is carried on by the next run, which finishes it rather than starting a new one
+- [x] Vitest: the claim page shows the handler and the time of the sign-off, and the payment's time; the queue shows a signed-off claim as in progress
+- [x] Playwright: on the test database, a claim is put in `awaiting_signoff` through the API, signed off on the dashboard, and the stand-in on 8003 receives the resume for that claim; the page shows the sign-off
+- [x] Every new `package.json` script is a `uv run` command or a `.mjs` file, and the stand-in is a `.mjs` file (`e2e/agent-standin.mjs`; `eslint.config.js` now treats `**/*.mjs` like `**/*.js`, as plain Node scripts)
+- [x] `npm run check` passes with `.env` moved out of the way
 
 ### Phase 6: the documents and a live trial on Supabase
 

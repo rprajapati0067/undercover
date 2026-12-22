@@ -13,8 +13,8 @@ OUTSIDE_KEYS = (
     "LANGFUSE_PUBLIC_KEY",
     "LANGFUSE_SECRET_KEY",
     "LANGFUSE_BASE_URL",
-    "UNDERCOVER_AGENT",
 )
+NO_AGENT = "http://127.0.0.1:9"
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +22,7 @@ def no_outside_services(monkeypatch):
     """Keep every test off Supabase, Langfuse and the agent's service."""
     for key in OUTSIDE_KEYS:
         monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("UNDERCOVER_AGENT", NO_AGENT)
 
 
 @pytest.fixture

@@ -127,8 +127,9 @@ def engine() -> Engine:
 
 def get_db() -> Iterator[Connection]:
     """Give a request a connection and commit its changes."""
-    with engine().begin() as db:
+    with engine().connect() as db:
         yield db
+        db.commit()
 
 
 def record(db: Connection, kind: str, record_id: str) -> Any:

@@ -6,7 +6,13 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { ClaimDetail, ClaimSummary, Run, Step } from "./api";
+import {
+  when,
+  type ClaimDetail,
+  type ClaimSummary,
+  type Run,
+  type Step,
+} from "./api";
 import { App } from "./App";
 
 const outcome = {
@@ -16,6 +22,9 @@ const outcome = {
   reason: null,
   section: null,
   signed_off_by: null,
+  signed_off_at: null,
+  paid_at: null,
+  thread_id: null,
   error: null,
   paid: false,
 };
@@ -230,16 +239,35 @@ it("signs off a payout over the limit", async () => {
   });
 });
 
-it("offers sign-off only while a payout waits for it", async () => {
+it("shows who signed off and when, and when it was paid", async () => {
   responses["/api/claims/CLM-1003"] = detail("decided", {
     decision: "approve",
     payout: 1500,
     paid: true,
     signed_off_by: "HND-01",
+    signed_off_at: "2026-12-22T13:14:00+00:00",
+    paid_at: "2026-12-22T13:14:03+00:00",
   });
   window.location.hash = "#/claims/CLM-1003";
   render(<App />);
-  expect(await screen.findByText("Paid, signed off by HND-01")).toBeDefined();
+  const signed = `Signed off by Dana Whitfield on ${when("2026-12-22T13:14:00+00:00")}`;
+  expect(await screen.findByText(signed)).toBeDefined();
+  const paid = `Paid on ${when("2026-12-22T13:14:03+00:00")}`;
+  expect(screen.getByText(paid)).toBeDefined();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("shows a signed-off claim in progress until it is paid", async () => {
+  responses["/api/claims/CLM-1003"] = detail("in_progress", {
+    decision: "approve",
+    payout: 1500,
+    signed_off_by: "HND-01",
+    signed_off_at: "2026-12-22T13:14:00+00:00",
+  });
+  window.location.hash = "#/claims/CLM-1003";
+  render(<App />);
+  expect(await screen.findByText("Not paid yet")).toBeDefined();
+  expect(screen.getByText("In progress")).toBeDefined();
   expect(screen.queryByRole("button")).toBeNull();
 });
 

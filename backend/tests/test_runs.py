@@ -36,14 +36,13 @@ def test_get_instructions(client):
     assert set(instructions) == {"queue", "claim"}
 
 
-def test_start_run_recovers_stuck_claims(client, new_run):
+def test_start_run_leaves_claims_in_progress_alone(client, new_run):
     start(client, "CLM-1001", new_run())
     run = client.post("/api/runs", json={"cap": 5}).json()
     assert run["cap"] == 5
     assert run["status"] == "running"
     claim = client.get("/api/claims/CLM-1001").json()
-    assert claim["status"] == "waiting"
-    assert claim["attempts"] == 1
+    assert (claim["status"], claim["attempts"]) == ("in_progress", 0)
 
 
 def test_cap(client, new_run):

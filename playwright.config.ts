@@ -10,10 +10,18 @@ export default defineConfig({
   use: { baseURL: "http://localhost:5174" },
   webServer: [
     {
+      command: "node e2e/agent-standin.mjs",
+      url: "http://127.0.0.1:8003/api/health",
+      reuseExistingServer: false,
+    },
+    {
       command:
         "uv run -m backend.seed && uv run -m uvicorn backend.main:app --port 8001",
       url: `${backend}/api/health`,
-      env: { UNDERCOVER_DB: "e2e/test.db" },
+      env: {
+        UNDERCOVER_DB: "e2e/test.db",
+        UNDERCOVER_AGENT: "http://127.0.0.1:8003",
+      },
       reuseExistingServer: false,
     },
     {

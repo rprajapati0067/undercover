@@ -20,11 +20,13 @@ from pydantic import BaseModel
 
 from agent import main
 from agent.backend_api import BackendError, call
+from agent.checkpoint import checkpointer
 from agent.main import RECURSION_LIMIT, graph, instructions, model, reply, run
 from agent.tracing import thread_config
 
 Middleware = AgentMiddleware[Any, Any, Any]
 ToolHandler = Callable[[ToolCallRequest], ToolMessage | Command]
+QUEUE_RECURSION_LIMIT = 1000
 
 
 def resilience() -> list[Middleware]:
@@ -178,29 +180,48 @@ def queue_tools(run_id: int, claim_llm: BaseChatModel | None) -> list[BaseTool]:
     return [list_waiting_claims, write_todos, work, finish_run]
 
 
+def carry_on_stopped(llm: BaseChatModel | None = None) -> list[str]:
+    """Carry on every claim that was stopped partway or signed off while away."""
+    stopped = [
+        c["claim_id"]
+        for c in call("GET", "/api/claims")
+        if c["status"] == "in_progress" and c["thread_id"]
+    ]
+    return [carry_on(claim_id, llm) for claim_id in stopped]
+
+
 def run_queue(
     cap: int,
     llm: BaseChatModel | None = None,
     claim_llm: BaseChatModel | None = None,
 ) -> str:
-    """Work the waiting claims, at most cap of them (0 for all); return the summary."""
-    run_id = call("POST", "/api/runs", {"cap": cap})["run_id"]
+    """Work the waiting claims, at most cap of them (0 for all), and return the
+    summary; a run that was stopped is finished first, in place of a new one."""
+    current = call("GET", "/api/runs/current") or {}
+    stopped = current.get("status") == "running"
+    if stopped:
+        run_id, cap = current["run_id"], current["cap"]
+    else:
+        run_id = call("POST", "/api/runs", {"cap": cap})["run_id"]
     middleware: list[Middleware] = [Refusals(), *resilience()]
     agent = create_agent(
         llm or model(),
         tools=queue_tools(run_id, claim_llm),
         system_prompt=instructions("queue"),
         middleware=middleware,
+        checkpointer=checkpointer(),
     )
-    limit = f"at most {cap} claims" if cap else "every waiting claim"
-    result = agent.invoke(
-        {"messages": [{"role": "user", "content": f"Run {run_id}: work {limit}."}]},
-        config={
-            "configurable": {"thread_id": f"run-{run_id}"},
-            "recursion_limit": 1000,
-        },
+    config = thread_config(f"run-{run_id}", QUEUE_RECURSION_LIMIT)
+    if stopped and agent.get_state(config).next:
+        result = agent.invoke(None, config, durability="sync")
+    else:
+        limit = f"at most {cap} claims" if cap else "every waiting claim"
+        message = {"role": "user", "content": f"Run {run_id}: work {limit}."}
+        result = agent.invoke({"messages": [message]}, config, durability="sync")
+    summary = call("GET", "/api/runs/current")["summary"] or reply(result)
+    return (
+        f"Finished run {run_id}, which was stopped.\n{summary}" if stopped else summary
     )
-    return call("GET", "/api/runs/current")["summary"] or reply(result)
 
 
 def run_one(claim_id: str, llm: BaseChatModel | None = None) -> str:
