@@ -6,17 +6,18 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
+from sqlalchemy import inspect, select
 
 from backend import claims, documents, runs
 from backend.claims import Db
-from backend.db import db_path
+from backend.db import engine, records
 from backend.seed import seed
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Seed the database on first start."""
-    if not db_path().exists():
+    if not inspect(engine()).has_table("claims"):
         seed()
     yield
 
@@ -36,5 +37,5 @@ def health() -> dict[str, str]:
 @app.get("/api/handlers", operation_id="list_handlers")
 def list_handlers(db: Db) -> list[dict[str, Any]]:
     """List the claims handlers."""
-    rows = db.execute("SELECT data FROM records WHERE kind = 'handlers'")
-    return [json.loads(row["data"]) for row in rows]
+    rows = db.execute(select(records.c.data).where(records.c.kind == "handlers"))
+    return [json.loads(data) for data in rows.scalars()]

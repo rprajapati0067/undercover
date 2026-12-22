@@ -1,11 +1,12 @@
 """Rebuild the database from UnderCover's records in data/."""
 
 import json
-from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from backend.db import SCHEMA, connect, db_path
+from sqlalchemy import insert, text
+
+from backend.db import SCHEMA, claims, engine, metadata, records
 
 DATA = Path(__file__).parent.parent / "data"
 RECORDS = {
@@ -21,27 +22,41 @@ def load(name: str) -> Any:
 
 
 def seed() -> None:
-    """Replace everything in the database with the records in data/."""
-    with closing(connect()) as db:
-        db.executescript(SCHEMA)
+    """Replace everything in our tables with the records in data/."""
+    with engine().begin() as db:
+        if db.dialect.name == "postgresql":
+            db.execute(text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
+        metadata.drop_all(db)
+        metadata.create_all(db)
         rows = [
-            (kind, item[key], json.dumps(item))
+            {"kind": kind, "record_id": item[key], "data": json.dumps(item)}
             for kind, key in RECORDS.items()
             for item in load(kind)
         ]
-        rows.append(("plans", "all", json.dumps(load("plans"))))
-        rows.append(("company", "company", json.dumps(load("company"))))
-        db.executemany("INSERT INTO records VALUES (?, ?, ?)", rows)
-        db.executemany(
-            "INSERT INTO claims (claim_id, position, data) VALUES (?, ?, ?)",
+        rows.append(
+            {"kind": "plans", "record_id": "all", "data": json.dumps(load("plans"))}
+        )
+        rows.append(
+            {
+                "kind": "company",
+                "record_id": "company",
+                "data": json.dumps(load("company")),
+            }
+        )
+        db.execute(insert(records), rows)
+        db.execute(
+            insert(claims),
             [
-                (claim["claim_id"], position, json.dumps(claim))
+                {
+                    "claim_id": claim["claim_id"],
+                    "position": position,
+                    "data": json.dumps(claim),
+                }
                 for position, claim in enumerate(load("claims"))
             ],
         )
-        db.commit()
 
 
 if __name__ == "__main__":
     seed()
-    print(f"Seeded {db_path()}")
+    print(f"Seeded {engine().url.render_as_string(hide_password=True)}")

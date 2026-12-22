@@ -1,10 +1,10 @@
 # Status
 
-The harness (`docs/PLAN_HARNESS.md`) is built on top of the pilot's records and screens. Durable state (`docs/PLAN_DURABLE.md`) is being built: Phases 1 and 2 are done. The agent's instructions are in `backend/instructions/`, written from the policy wording and the claims manual.
+The harness (`docs/PLAN_HARNESS.md`) is built on top of the pilot's records and screens. Durable state (`docs/PLAN_DURABLE.md`) is being built: Phases 1 to 3 are done. The agent's instructions are in `backend/instructions/`, written from the policy wording and the claims manual.
 
 ## Built
 
-- `backend/`: FastAPI on SQLite (`undercover.db`, or the file in `UNDERCOVER_DB`), seeded from `data/` without `data/evals/`. The claims queue with each claim's policy, plan, customer and history, and the claim lifecycle: start, decide, pay, sign off and fail, with steps on each claim. The policy wording and the claims manual by section, the agent's instructions, and runs with a cap, a to-do list and a check for missed claims before a run finishes. Payouts over $1,000 wait for a handler's sign-off, and no claim is decided or paid twice. UnderCover's payout rules (`backend/payout.py`) work out the payout on an approved claim, with the approval limit from `data/company.json`.
+- `backend/`: FastAPI with SQLAlchemy Core, on the Supabase database in `DATABASE_URL` (schema `undercover`, at most 4 connections) when it is set, and otherwise on SQLite (`undercover.db`, or the file in `UNDERCOVER_DB`). Seeded from `data/` without `data/evals/`. The claims queue with each claim's policy, plan, customer and history, and the claim lifecycle: start, decide, pay, sign off and fail, with steps on each claim. The policy wording and the claims manual by section, the agent's instructions, and runs with a cap, a to-do list and a check for missed claims before a run finishes. Payouts over $1,000 wait for a handler's sign-off, and no claim is decided or paid twice. UnderCover's payout rules (`backend/payout.py`) work out the payout on an approved claim, with the approval limit from `data/company.json`.
 - `agent/`: the claim agent, `run(claim_id, thread_id)` in `agent/main.py`, which works one claim from a clean start: it reads the claim, looks up sections of the wording and the manual, works out the payout with the payout rules, decides and pays, through the backend's API. Every tool call and section read is recorded as a step on the claim. Model errors and timeouts are retried. Each claim is traced in Langfuse, in a session named after its thread, when the Langfuse keys are set. The default model is `deepseek/deepseek-v4.1-flash` with low reasoning effort, or `MODEL_NAME` if set.
 - `agent/queue_agent.py`: the queue agent. One run works the waiting claims in the order it chooses, keeps a to-do list on the run, hands each claim to a fresh claim agent through `work_claim` and finishes with a summary. A claim that fails goes back in the queue, and a second failure leaves it for a handler; a failure never stops the run.
 - `dashboard/`: three pages in the brand's look. The queue, with each claim's status and the current run's to-do list and summary, refreshed every two seconds. Each claim in full, with the decision and its reasons, the sections the agent read, its steps as they happen and a sign-off button for a payout over $1,000. The agent's instructions, read only.
@@ -12,11 +12,11 @@ The harness (`docs/PLAN_HARNESS.md`) is built on top of the pilot's records and 
 
 ## Commands
 
-- `uv run -m backend.seed`: rebuild the database from `data/` (reseed). The backend seeds itself on first start.
+- `npm run seed`: rebuild the Supabase database from `data/` (reseed), with `.env`. `uv run -m backend.seed` reseeds SQLite. The backend seeds itself on first start.
 - `uv run -m agent`: work every waiting claim.
 - `uv run -m agent --cap 5`: a trial run capped at five claims; the rest stay waiting.
 - `uv run -m agent CLM-1001`: work one named claim.
-- `npm run dev`: start the backend and the dashboard.
+- `npm run dev`: start the backend and the dashboard, with `.env` (it needs `.env` at the repo root).
 - `npm run check`: run every check.
 
 The agent needs `OPENROUTER_API_KEY` in `.env`, and traces to Langfuse with `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`. For a live trial, reseed first and cap the run at five claims.

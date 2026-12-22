@@ -1,88 +1,138 @@
-"""The UnderCover database, in SQLite."""
+"""The UnderCover database: Supabase when DATABASE_URL is set, otherwise SQLite."""
 
 import json
 import os
-import sqlite3
 from collections.abc import Iterator
+from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from typing import Any
 
-SCHEMA = """
-DROP TABLE IF EXISTS claims;
-DROP TABLE IF EXISTS records;
-DROP TABLE IF EXISTS steps;
-DROP TABLE IF EXISTS runs;
-DROP TABLE IF EXISTS run_claims;
-CREATE TABLE claims (
-    claim_id TEXT PRIMARY KEY,
-    position INTEGER NOT NULL,
-    data TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'waiting',
-    attempts INTEGER NOT NULL DEFAULT 0,
-    run_id INTEGER,
-    decision TEXT,
-    payout REAL,
-    reason TEXT,
-    section TEXT,
-    paid INTEGER NOT NULL DEFAULT 0,
-    signed_off_by TEXT,
-    error TEXT
-);
-CREATE TABLE records (
-    kind TEXT NOT NULL,
-    record_id TEXT NOT NULL,
-    data TEXT NOT NULL,
-    PRIMARY KEY (kind, record_id)
-);
-CREATE TABLE steps (
-    step_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    claim_id TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    text TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE runs (
-    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    cap INTEGER NOT NULL,
-    status TEXT NOT NULL DEFAULT 'running',
-    summary TEXT,
-    todos TEXT NOT NULL DEFAULT '[]',
-    started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    finished_at TEXT
-);
-CREATE TABLE run_claims (
-    run_id INTEGER NOT NULL,
-    claim_id TEXT NOT NULL,
-    PRIMARY KEY (run_id, claim_id)
-);
-"""
+from sqlalchemy import (
+    Boolean,
+    Column,
+    Connection,
+    Engine,
+    Float,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    Text,
+    create_engine,
+    select,
+)
+
+SCHEMA = "undercover"
+POOL_SIZE = 4
+
+
+def now() -> str:
+    """Return the time now as ISO text, the same on SQLite and Postgres."""
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+metadata = MetaData()
+
+claims = Table(
+    "claims",
+    metadata,
+    Column("claim_id", String, primary_key=True),
+    Column("position", Integer, nullable=False),
+    Column("data", Text, nullable=False),
+    Column("status", String, nullable=False, default="waiting"),
+    Column("attempts", Integer, nullable=False, default=0),
+    Column("run_id", Integer),
+    Column("decision", String),
+    Column("payout", Float),
+    Column("reason", Text),
+    Column("section", Text),
+    Column("paid", Boolean, nullable=False, default=False),
+    Column("signed_off_by", String),
+    Column("error", Text),
+)
+
+records = Table(
+    "records",
+    metadata,
+    Column("kind", String, primary_key=True),
+    Column("record_id", String, primary_key=True),
+    Column("data", Text, nullable=False),
+)
+
+steps = Table(
+    "steps",
+    metadata,
+    Column("step_id", Integer, primary_key=True, autoincrement=True),
+    Column("claim_id", String, nullable=False),
+    Column("kind", String, nullable=False),
+    Column("text", Text, nullable=False),
+    Column("created_at", String, nullable=False, default=now),
+)
+
+runs = Table(
+    "runs",
+    metadata,
+    Column("run_id", Integer, primary_key=True, autoincrement=True),
+    Column("cap", Integer, nullable=False),
+    Column("status", String, nullable=False, default="running"),
+    Column("summary", Text),
+    Column("todos", Text, nullable=False, default="[]"),
+    Column("started_at", String, nullable=False, default=now),
+    Column("finished_at", String),
+)
+
+run_claims = Table(
+    "run_claims",
+    metadata,
+    Column("run_id", Integer, primary_key=True),
+    Column("claim_id", String, primary_key=True),
+)
 
 
 def db_path() -> Path:
-    """Return the database file, from UNDERCOVER_DB or the default."""
+    """Return the SQLite file, from UNDERCOVER_DB or the default."""
     return Path(os.getenv("UNDERCOVER_DB", "undercover.db"))
 
 
-def connect() -> sqlite3.Connection:
-    """Open the database."""
-    db = sqlite3.connect(db_path(), check_same_thread=False)
-    db.row_factory = sqlite3.Row
-    return db
+def database_url() -> str:
+    """Return the database's URL: Supabase from DATABASE_URL, or the SQLite file."""
+    url = os.getenv("DATABASE_URL")
+    if url:
+        return url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return f"sqlite:///{db_path()}"
 
 
-def get_db() -> Iterator[sqlite3.Connection]:
+@cache
+def engine_for(url: str) -> Engine:
+    """Make the engine for a URL once, with our schema and a small pool on Postgres."""
+    if url.startswith("sqlite"):
+        return create_engine(url)
+    return create_engine(
+        url,
+        connect_args={"options": f"-c search_path={SCHEMA}"},
+        pool_size=POOL_SIZE,
+        max_overflow=0,
+        pool_recycle=300,
+    )
+
+
+def engine() -> Engine:
+    """Return the engine for the database in the environment."""
+    return engine_for(database_url())
+
+
+def get_db() -> Iterator[Connection]:
     """Give a request a connection and commit its changes."""
-    db = connect()
-    try:
+    with engine().begin() as db:
         yield db
-        db.commit()
-    finally:
-        db.close()
 
 
-def record(db: sqlite3.Connection, kind: str, record_id: str) -> Any:
+def record(db: Connection, kind: str, record_id: str) -> Any:
     """Return one stored record, such as a policy or a customer."""
-    row = db.execute(
-        "SELECT data FROM records WHERE kind = ? AND record_id = ?", (kind, record_id)
-    ).fetchone()
-    return json.loads(row["data"]) if row else None
+    data = db.execute(
+        select(records.c.data).where(
+            records.c.kind == kind, records.c.record_id == record_id
+        )
+    ).scalar()
+    return json.loads(data) if data else None

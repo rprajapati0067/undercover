@@ -121,15 +121,15 @@ Every claim the agent works is traced, in a session named after the claim's thre
 
 ### Phase 3: the records on Supabase
 
-Moves the backend to SQLAlchemy Core with the same behavior, so this phase changes where the data lives and nothing else. `.env` moves to the repo root (see Starting point) and the `npm run dev` scripts pass it.
+Moves the backend to SQLAlchemy Core with the same behavior, so this phase changes where the data lives and nothing else. `.env` moves to the repo root (see Starting point) and the `npm run dev` scripts pass it. It was copied, so `FDE/.env` is still there too.
 
-- [ ] `sqlalchemy` is in the project's dependencies and `uv sync` installs it
-- [ ] Every existing backend and agent test passes unchanged on SQLite, with no network
-- [ ] Test: with a Postgres `DATABASE_URL` the engine is `postgresql+psycopg`, sets `search_path=undercover`, and has `pool_size` 4 and no overflow (checked without connecting)
-- [ ] `uv run --env-file .env -m backend.seed` seeds Supabase; through the Supabase MCP server, `undercover.claims` has 25 waiting claims and `public` has none of our tables
-- [ ] Reseeding Supabase a second time works and gives the same counts
-- [ ] `npm run dev` serves the queue from Supabase: `GET /api/claims` lists 25 claims and the queue page shows them
-- [ ] `npm run check` passes with `.env` moved out of the way
+- [x] `sqlalchemy` is in the project's dependencies and `uv sync` installs it
+- [x] Every existing backend and agent test passes unchanged on SQLite, with no network
+- [x] Test: with a Postgres `DATABASE_URL` the engine is `postgresql+psycopg`, sets `search_path=undercover`, and has `pool_size` 4 and no overflow (checked without connecting)
+- [x] `uv run --env-file .env -m backend.seed` seeds Supabase; through the Supabase MCP server, `undercover.claims` has 25 waiting claims and `public` has none of our tables
+- [x] Reseeding Supabase a second time works and gives the same counts
+- [x] `npm run dev` serves the queue from Supabase: `GET /api/claims` lists 25 claims and the queue page shows them (checked with a Playwright script). Each round trip to Supabase takes about 180 ms, so the queue loads customers in one query and the pool uses `pool_recycle` rather than a ping on every checkout
+- [x] `npm run check` passes with `.env` moved out of the way
 
 ### Phase 4: the claim agent as a graph
 

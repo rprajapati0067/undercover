@@ -1,17 +1,16 @@
 """Runs of the agent over the queue, with their to-do lists."""
 
 import json
-import sqlite3
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from sqlalchemy import Connection, insert, select, update
 
-from backend.claims import fail
-from backend.db import get_db
+from backend.claims import Db, fail
+from backend.db import claims, now, run_claims, runs
 
 router = APIRouter(prefix="/api/runs")
-Db = Annotated[sqlite3.Connection, Depends(get_db)]
 
 
 class NewRun(BaseModel):
@@ -32,44 +31,49 @@ class Finish(BaseModel):
     summary: str
 
 
-def show(db: sqlite3.Connection, run_id: int) -> dict[str, Any]:
+def show(db: Connection, run_id: int) -> dict[str, Any]:
     """Return a run with its to-do list and the claims it has started."""
-    row = db.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    row = db.execute(select(runs).where(runs.c.run_id == run_id)).mappings().first()
     if row is None:
         raise HTTPException(404, f"No run {run_id}")
-    started = [
-        r["claim_id"]
-        for r in db.execute(
-            "SELECT claim_id FROM run_claims WHERE run_id = ?", (run_id,)
-        )
-    ]
+    started = list(
+        db.execute(
+            select(run_claims.c.claim_id).where(run_claims.c.run_id == run_id)
+        ).scalars()
+    )
     return dict(row) | {"todos": json.loads(row["todos"]), "claims_started": started}
+
+
+def set_run(db: Connection, run_id: int, **values: Any) -> None:
+    """Update a run's columns."""
+    db.execute(update(runs).where(runs.c.run_id == run_id).values(**values))
 
 
 @router.post("", operation_id="start_run")
 def start_run(body: NewRun, db: Db) -> dict[str, Any]:
     """Start a run capped at a number of claims, or 0 for the whole queue."""
-    stuck = db.execute("SELECT * FROM claims WHERE status = 'in_progress'").fetchall()
-    for row in stuck:
+    stuck = db.execute(select(claims).where(claims.c.status == "in_progress"))
+    for row in stuck.mappings().all():
         fail(db, row, "Left in progress by an earlier run")
-    db.execute("UPDATE runs SET status = 'stopped' WHERE status = 'running'")
-    run_id = db.execute("INSERT INTO runs (cap) VALUES (?)", (body.cap,)).lastrowid
-    return show(db, run_id or 0)
+    db.execute(update(runs).where(runs.c.status == "running").values(status="stopped"))
+    run_id = db.execute(
+        insert(runs).values(cap=body.cap).returning(runs.c.run_id)
+    ).scalar_one()
+    return show(db, run_id)
 
 
 @router.get("/current", operation_id="get_current_run")
 def get_current_run(db: Db) -> dict[str, Any] | None:
     """Get the latest run with its to-do list, or null before the first run."""
-    row = db.execute("SELECT run_id FROM runs ORDER BY run_id DESC").fetchone()
-    return show(db, row["run_id"]) if row else None
+    run_id = db.execute(select(runs.c.run_id).order_by(runs.c.run_id.desc())).scalar()
+    return show(db, run_id) if run_id else None
 
 
 @router.put("/{run_id}/todos", operation_id="set_todos")
 def set_todos(run_id: int, body: Todos, db: Db) -> dict[str, Any]:
     """Replace a run's to-do list."""
     show(db, run_id)
-    items = json.dumps([item.model_dump() for item in body.items])
-    db.execute("UPDATE runs SET todos = ? WHERE run_id = ?", (items, run_id))
+    set_run(db, run_id, todos=json.dumps([item.model_dump() for item in body.items]))
     return show(db, run_id)
 
 
@@ -79,18 +83,13 @@ def finish_run(run_id: int, body: Finish, db: Db) -> dict[str, Any]:
     run = show(db, run_id)
     started = run["claims_started"]
     under_cap = not run["cap"] or len(started) < run["cap"]
-    missed = [
-        row["claim_id"]
-        for row in db.execute(
-            "SELECT claim_id FROM claims WHERE status = 'waiting' ORDER BY position"
-        )
-        if under_cap or row["claim_id"] in started
-    ]
+    waiting = db.execute(
+        select(claims.c.claim_id)
+        .where(claims.c.status == "waiting")
+        .order_by(claims.c.position)
+    ).scalars()
+    missed = [claim_id for claim_id in waiting if under_cap or claim_id in started]
     if missed:
         raise HTTPException(409, f"Waiting claims not yet worked: {', '.join(missed)}")
-    db.execute(
-        "UPDATE runs SET status = 'finished', summary = ?,"
-        " finished_at = CURRENT_TIMESTAMP WHERE run_id = ?",
-        (body.summary, run_id),
-    )
+    set_run(db, run_id, status="finished", summary=body.summary, finished_at=now())
     return show(db, run_id)
