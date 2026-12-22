@@ -4,11 +4,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import insert, text
+from sqlalchemy import insert, inspect, text
 
 from backend.db import SCHEMA, claims, engine, metadata, records
 
 DATA = Path(__file__).parent.parent / "data"
+TABLES = "claims, records, steps, runs, run_claims"
 RECORDS = {
     "policies": "policy_id",
     "customers": "customer_id",
@@ -26,6 +27,9 @@ def seed() -> None:
     with engine().begin() as db:
         if db.dialect.name == "postgresql":
             db.execute(text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
+            if inspect(db).has_table("claims"):
+                # claims first, the order the API reads in, so no request deadlocks us
+                db.execute(text(f"LOCK TABLE {TABLES} IN ACCESS EXCLUSIVE MODE"))
         metadata.drop_all(db)
         metadata.create_all(db)
         rows = [
