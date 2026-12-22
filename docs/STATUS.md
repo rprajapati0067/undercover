@@ -1,6 +1,6 @@
 # Status
 
-The harness (`docs/PLAN_HARNESS.md`) is built on top of the pilot's records and screens. Durable state (`docs/PLAN_DURABLE.md`) is built: Phases 1 to 5 are done, and Phase 6's live trial is done apart from the checks on a held claim, which need one more named claim. The agent's instructions are in `backend/instructions/`, written from the policy wording and the claims manual.
+The harness (`docs/PLAN_HARNESS.md`) is built on top of the pilot's records and screens. Durable state (`docs/PLAN_DURABLE.md`) is built: Phases 1 to 5 are done, and Phase 6's live trial is done apart from one check: a signed-off claim was paid 12 to 15 seconds after the sign-off, not within five. The service has been made faster since, and needs checking on a new held claim. The agent's instructions are in `backend/instructions/`, written from the policy wording and the claims manual.
 
 ## Built
 
@@ -26,4 +26,4 @@ The agent needs `OPENROUTER_API_KEY` in `.env`, and traces to Langfuse with `LAN
 
 - The queue agent's summaries and to-do lists are not always exact. In the first live trial it miscounted a decline as a referral; in the durable trial (2026-12-22) it marked CLM-1023 as left for a handler and "not in queue", though the claim had been carried on and referred. The decisions on the claims themselves were recorded correctly.
 - A claim killed with `kill -9` loses the part of its Langfuse trace from before the kill, as the process can't flush it. The work itself carries on from the saved thread.
-- Each round trip to Supabase takes about 180 ms from here, so a page of the dashboard takes about a second to load.
+- Each round trip to Supabase takes about 180 ms from here and a new connection about 2.8 s, so a page of the dashboard takes about a second to load, and a payment after a sign-off took 12 to 15 seconds in the trial.

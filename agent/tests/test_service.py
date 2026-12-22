@@ -31,9 +31,9 @@ def test_the_service_picks_a_signed_off_claim_back_up(agent_backend, stub, monke
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     held(agent_backend, "CLM-1003", stub)
     assert claim(agent_backend, "CLM-1003")["status"] == "in_progress"
-    agent = TestClient(service.app)
-    assert agent.get("/api/health").json() == {"status": "ok"}
-    response = agent.post("/api/claims/CLM-1003/resume")
+    with TestClient(service.app) as agent:
+        assert agent.get("/api/health").json() == {"status": "ok"}
+        response = agent.post("/api/claims/CLM-1003/resume")
     assert (response.status_code, response.json()) == (202, {"status": "accepted"})
     paid = claim(agent_backend, "CLM-1003")
     assert (paid["status"], paid["paid"]) == ("decided", True)
