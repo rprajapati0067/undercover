@@ -23,6 +23,7 @@ from langgraph.types import Command
 from pydantic import SecretStr
 
 from agent.backend_api import BackendError, call
+from backend.payout import Benefit, Line
 
 load_dotenv(override=True)
 
@@ -30,7 +31,7 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
 MODEL_TIMEOUT = 120
 RETRY_DELAY = 2.0
-CLAIM_MODEL_CALLS = 25
+CLAIM_MODEL_CALLS = 30
 DOCUMENT_NAMES = {"wording": "Policy wording", "manual": "Claims manual"}
 Document = Literal["wording", "manual"]
 Middleware = AgentMiddleware[Any, Any, Any]
@@ -127,6 +128,20 @@ def claim_tools(claim_id: str) -> list[BaseTool]:
         return json.dumps(call("GET", f"/api/documents/{document}/sections/{number}"))
 
     @tool
+    def calculate_payout(
+        benefit: Benefit, lines: list[Line], paid_by_others: float
+    ) -> str:
+        """Work out the payout on an approved claim with UnderCover's payout rules:
+        the benefit it is paid under, the covered lines with any excluded ones left
+        out, and anything others have paid or refunded for the same loss (or 0)."""
+        body = {
+            "benefit": benefit,
+            "lines": [line.model_dump() for line in lines],
+            "paid_by_others": paid_by_others,
+        }
+        return json.dumps(call("POST", f"/api/claims/{claim_id}/payout", body))
+
+    @tool
     def record_decision(
         decision: Literal["approve", "decline", "refer"],
         payout: float,
@@ -150,7 +165,14 @@ def claim_tools(claim_id: str) -> list[BaseTool]:
             call("POST", f"/api/claims/{claim_id}/pay", {"amount": amount})
         )
 
-    return [get_claim, list_sections, read_section, record_decision, pay_claim]
+    return [
+        get_claim,
+        list_sections,
+        read_section,
+        calculate_payout,
+        record_decision,
+        pay_claim,
+    ]
 
 
 def instructions(name: str) -> str:

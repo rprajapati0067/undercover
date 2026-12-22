@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend.db import get_db, record
+from backend.payout import Payout, PayoutRequest, work_out_payout
 
 router = APIRouter(prefix="/api/claims")
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
@@ -134,6 +135,13 @@ def get_claim(claim_id: str, db: Db) -> dict[str, Any]:
         },
         "customer": record(db, "customers", claim["customer_id"]),
     }
+
+
+@router.post("/{claim_id}/payout", operation_id="calculate_payout")
+def calculate_payout(claim_id: str, body: PayoutRequest, db: Db) -> Payout:
+    """Work out the payout on an approved claim with UnderCover's payout rules."""
+    claim = json.loads(find(db, claim_id)["data"])
+    return work_out_payout(record(db, "policies", claim["policy_id"]), body)
 
 
 @router.post("/{claim_id}/start", operation_id="start_claim")

@@ -86,3 +86,27 @@ def test_model_name(monkeypatch):
     assert default.reasoning_effort == "low"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"
+
+
+def test_payout_tool(agent_backend, stub):
+    start(agent_backend)
+    lines = [
+        {
+            "description": "Hotel",
+            "amount": 180.0,
+            "quantity": 1,
+            "kind": "expense",
+            "nights": 0,
+            "hours": 0,
+        }
+    ]
+    llm = stub(
+        ask("calculate_payout", benefit="trip_delay", lines=lines, paid_by_others=0),
+        approve(180.0),
+        AIMessage(content="Approved $180.00."),
+    )
+    main.run("CLM-1001", "thread-1", llm)
+    recorded = steps(agent_backend)
+    assert recorded[0]["text"].startswith("calculate_payout")
+    assert '"payout": 180.0' in recorded[0]["text"]
+    assert agent_backend.get("/api/claims/CLM-1001").json()["payout"] == 180.0
