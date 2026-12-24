@@ -52,10 +52,12 @@ test("the scoreboard shows an evaluation played out through the API", async ({
   const row = page
     .getByRole("table", { name: "Evaluations" })
     .getByRole("row")
-    .filter({ hasText: "Evaluation set, tiny (5)" });
+    .filter({ hasText: "Evaluation set, tiny · 5 claims" });
   await expect(row).toContainText("Finished");
   await expect(row).toContainText("0%");
-  await row.getByRole("link", { name: String(run_id) }).click();
+  await row
+    .getByRole("link", { name: `Evaluation #${String(run_id)}` })
+    .click();
   const claims = page.getByRole("table", { name: "Claims in this evaluation" });
   await expect(claims.locator("tbody tr")).toHaveCount(5);
   await expect(page.getByLabel("Measures")).toContainText("Straight through");

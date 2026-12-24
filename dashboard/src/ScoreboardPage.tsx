@@ -1,14 +1,15 @@
 import { useState } from "react";
 import {
   duration,
-  label,
   modelCost,
   money,
   percent,
   setLabels,
+  when,
   type EvaluationRow,
 } from "./api";
 import { AgentsInput, StartForm } from "./StartForm";
+import { RunStatus } from "./RunStatus";
 import { usePoll } from "./usePoll";
 
 function EvaluationForm({ done }: Readonly<{ done: () => void }>) {
@@ -74,9 +75,6 @@ export function ScoreboardPage() {
             <thead>
               <tr>
                 <th scope="col">Evaluation</th>
-                <th scope="col">Set</th>
-                <th scope="col">At once</th>
-                <th scope="col">Model</th>
                 <th scope="col">Status</th>
                 <th scope="col">Decision accuracy</th>
                 <th scope="col">Accuracy</th>
@@ -91,22 +89,27 @@ export function ScoreboardPage() {
               {evaluations.data?.map((run) => (
                 <tr key={run.run_id}>
                   <td>
-                    <a
-                      className="mono"
-                      href={`#/scoreboard/${String(run.run_id)}`}
-                    >
-                      {run.run_id}
-                    </a>
+                    <div className="evaluation-cell">
+                      <a href={`#/scoreboard/${String(run.run_id)}`}>
+                        Evaluation #{run.run_id}
+                      </a>
+                      <span className="muted">{when(run.started_at)}</span>
+                      <span>
+                        {run.set_name && setLabels[run.set_name]}
+                        {run.tiny ? ", tiny" : ""} · {run.claims} claims
+                      </span>
+                      <span>
+                        {run.concurrency} claim{" "}
+                        {run.concurrency === 1 ? "agent" : "agents"} at once
+                      </span>
+                      <span className="mono">
+                        {run.model} {run.reasoning_effort}
+                      </span>
+                    </div>
                   </td>
                   <td>
-                    {run.set_name && setLabels[run.set_name]}
-                    {run.tiny ? ", tiny" : ""} ({run.claims})
+                    <RunStatus status={run.status} />
                   </td>
-                  <td className="mono">{run.concurrency}</td>
-                  <td className="mono">
-                    {run.model} {run.reasoning_effort}
-                  </td>
-                  <td>{label(run.status)}</td>
                   <td className="mono">
                     {percent(run.measures.decision_accuracy)}
                   </td>

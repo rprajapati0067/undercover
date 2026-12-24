@@ -2,7 +2,6 @@ import {
   claimStatusLabels,
   decisionLabels,
   duration,
-  label,
   modelCost,
   money,
   percent,
@@ -10,6 +9,7 @@ import {
   type Evaluation,
   type ScoredClaim,
 } from "./api";
+import { RunStatus } from "./RunStatus";
 import { usePoll } from "./usePoll";
 
 function Answer({
@@ -46,7 +46,7 @@ export function EvaluationPage({ runId }: Readonly<{ runId: string }>) {
         <span className="mono">
           {run.model} {run.reasoning_effort}
         </span>{" "}
-        · {label(run.status)}
+        · <RunStatus status={run.status} />
       </p>
       <ul className="status-cards measures" aria-label="Measures">
         {[

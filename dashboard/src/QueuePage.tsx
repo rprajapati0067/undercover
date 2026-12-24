@@ -13,6 +13,7 @@ import {
   type RunSummary,
 } from "./api";
 import { AgentsInput, StartForm } from "./StartForm";
+import { RunStatus } from "./RunStatus";
 import { usePoll } from "./usePoll";
 
 function DispatchForm({ done }: Readonly<{ done: () => void }>) {
@@ -136,8 +137,8 @@ function RunPanel({
         <>
           <p className="muted">
             Dispatch <span className="mono">{run.run_id}</span> ·{" "}
-            {label(run.status)} · {run.concurrency} at once · {finished?.length}{" "}
-            of {run.claims.length} finished
+            <RunStatus status={run.status} /> · {run.concurrency} at once ·{" "}
+            {finished?.length} of {run.claims.length} finished
           </p>
           <p className="muted">
             Model cost <span className="mono">{modelCost(run.cost)}</span> · run

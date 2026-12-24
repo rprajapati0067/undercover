@@ -345,3 +345,58 @@ td.mono {
   font-size: 1.4rem;
   overflow-wrap: anywhere;
 }
+
+.run-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.run-running {
+  background: var(--sea-green);
+  color: var(--midnight);
+  padding: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sea-green) 30%, transparent);
+}
+
+.run-stopped {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid currentColor;
+}
+
+.pulse {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--midnight);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}
+
+.evaluation-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 14rem;
+}
+
+.evaluation-cell a {
+  font-weight: 600;
+}
+
+.evaluation-cell span {
+  font-size: 0.85rem;
+}

@@ -6,7 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { type Evaluation } from "./api";
+import { type Evaluation, when } from "./api";
 import { App } from "./App";
 
 const measures = {
@@ -122,10 +122,7 @@ it("lists the evaluations with their measures", async () => {
     .getAllByRole("cell")
     .map((cell) => cell.textContent);
   expect(cells).toEqual([
-    "7",
-    "Held-out set, tiny (2)",
-    "25",
-    "openai/gpt-6-luna low",
+    `Evaluation #7${when(evaluationRun.started_at)}Held-out set, tiny · 2 claims25 claim agents at onceopenai/gpt-6-luna low`,
     "Finished",
     "50%",
     "50%",
@@ -185,4 +182,17 @@ it("marks the scoreboard in the navigation", async () => {
       .getByRole("link", { name: "Scoreboard" })
       .getAttribute("aria-current"),
   ).toBe("page");
+});
+
+it("makes a running evaluation stand out", async () => {
+  const before = responses["/api/evaluations"];
+  responses["/api/evaluations"] = [
+    { ...evaluationRun, status: "running", claims: 2, measures },
+  ];
+  window.location.hash = "#/scoreboard";
+  render(<App />);
+  const running = await screen.findByText("Running");
+  expect(running.className).toContain("run-running");
+  expect(running.querySelector(".pulse")).not.toBeNull();
+  responses["/api/evaluations"] = before;
 });

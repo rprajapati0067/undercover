@@ -1,10 +1,18 @@
 import os
 import subprocess
 import sys
+from typing import TypedDict
 
+from langchain_core.runnables import RunnableConfig, RunnableLambda
 from langfuse.langchain import CallbackHandler
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import START, StateGraph
 
-from agent import tracing
+from agent import main, tracing
+
+
+class Step(TypedDict):
+    n: int
 
 
 def test_no_tracing_without_keys():
@@ -54,3 +62,25 @@ def test_importing_the_agent_does_not_load_env():
         check=True,
     )
     assert result.stdout.strip() == "False"
+
+
+def test_a_claim_run_inside_the_dispatcher_starts_its_own_trace(monkeypatch):
+    """Langfuse sets a trace's session and tags only on a run with no parent."""
+    seen: list[dict] = []
+
+    def node(state: Step, config: RunnableConfig) -> Step:
+        seen.append(dict(config.get("metadata") or {}))
+        return state
+
+    builder = StateGraph(Step)
+    builder.add_node("node", node)
+    builder.add_edge(START, "node")
+    claim_graph = builder.compile(checkpointer=InMemorySaver())
+    monkeypatch.setattr(main, "record_usage", lambda *args, **kwargs: None)
+
+    def dispatcher_node(_: object) -> dict:
+        return main.work(claim_graph, {"n": 1}, "CLM-1001-abc", "CLM-1001", 7)
+
+    RunnableLambda(dispatcher_node).invoke(None, {"metadata": {"dispatcher": True}})
+    assert seen
+    assert "dispatcher" not in seen[0]

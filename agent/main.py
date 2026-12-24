@@ -1,5 +1,6 @@
 """The UnderCover Agent: the claim agent, a LangGraph graph that works one claim."""
 
+import contextvars
 import json
 import os
 import time
@@ -287,7 +288,10 @@ def work(
     """Run the graph until it ends or waits, recording its working time with the run."""
     began = clock()
     try:
-        return agent.invoke(
+        # A fresh context, so a claim worked by the dispatcher is a trace of its own:
+        # Langfuse sets a trace's session and run tag only on a run with no parent.
+        return contextvars.Context().run(
+            agent.invoke,
             start,
             thread_config(thread_id, RECURSION_LIMIT, run_id),
             durability="sync",
