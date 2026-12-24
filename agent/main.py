@@ -340,10 +340,13 @@ def failed(claim_id: str, error: str) -> str:
 
 
 def outcome(claim_id: str) -> str:
-    """Report a claim the agent has finished with, or count it as a failure."""
+    """Report a claim the agent has finished with, or count it as a failure. An
+    evaluation's copy held for sign-off counts as finished and its thread is cleared."""
     claim = call("GET", f"/api/claims/{claim_id}")
     if claim["status"] == "in_progress" and claim["decision"] is None:
         return failed(claim_id, "Finished without recording a decision")
+    if claim["evaluation_id"] and claim["status"] == "awaiting_signoff":
+        checkpointer().delete_thread(claim["thread_id"])  # nobody signs off a copy
     return report(claim)
 
 

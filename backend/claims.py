@@ -97,6 +97,8 @@ def summary(row: RowMapping) -> dict[str, Any]:
             "paid_at",
             "thread_id",
             "error",
+            "copy_of",
+            "evaluation_id",
         )
     } | {"paid": bool(row["paid"])}
 
@@ -134,8 +136,12 @@ def fail(db: Connection, row: RowMapping, error: str) -> str:
 
 @router.get("", operation_id="list_claims")
 def list_claims(db: Db) -> list[dict[str, Any]]:
-    """List the claims in queue order with where each one stands."""
-    rows = db.execute(select(claims).order_by(claims.c.position)).mappings()
+    """List the queue's claims, oldest submitted first, with where each one stands."""
+    rows = db.execute(
+        select(claims)
+        .where(claims.c.evaluation_id.is_(None))
+        .order_by(claims.c.position)
+    ).mappings()
     customers = {
         record_id: json.loads(data)
         for record_id, data in db.execute(
@@ -249,6 +255,8 @@ def sign_off(
 ) -> dict[str, Any]:
     """Sign off a payout over the limit, so the agent can pay it."""
     row = find(db, claim_id)
+    if row["evaluation_id"] is not None:
+        raise HTTPException(409, f"{claim_id} is an evaluation's copy: no sign-off")
     expect_status(row, "awaiting_signoff")
     handler = record(db, "handlers", body.handler_id)
     if handler is None or not handler["can_approve_over_limit"]:

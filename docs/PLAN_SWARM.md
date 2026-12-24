@@ -213,14 +213,16 @@ This makes dispatches usable by handlers, through the service, as in the cloud l
 
 This lets the team measure the agent without touching the queue.
 
-- [ ] Seeding stores the held-out claims and the handlers' decisions for both sets in tables of their own; test that no claim operation's response carries anything from them: `get_claim` on a copy has no handler's decision, payout, reason or calculation
-- [ ] Test: creating an evaluation makes copies with new ids, written into their records, for the whole set or its five `tiny` claims; the queue's list and counts are unchanged, and a dispatch never works a copy
-- [ ] Test on a stub model: an evaluation works its copies through the same dispatcher; a copy approved over the limit counts as finished, its saved thread is gone, and its sign-off is refused with a 409
-- [ ] Test: an evaluation records its set, N, the model and the effort, and each claim's decision, payout, reason, cost and time
-- [ ] Test: the measures match ones worked out by hand on a small set: a right approval, a wrong amount, a wrongful decline, a wrongful approval, a needless referral and an undecided claim
-- [ ] Test: an evaluation that was stopped partway shows as stopped
-- [ ] The service's `POST /api/evaluations` and the backend's, with the same 409 and 503 tests as a dispatch
-- [ ] `npm run check:python` passes
+- [x] Seeding stores the held-out claims and the handlers' decisions for both sets in tables of their own; test that no claim operation's response carries anything from them: `get_claim` on a copy has no handler's decision, payout, reason or calculation
+- [x] Test: creating an evaluation makes copies with new ids, written into their records, for the whole set or its five `tiny` claims; the queue's list and counts are unchanged, and a dispatch never works a copy
+- [x] Test on a stub model: an evaluation works its copies through the same dispatcher; a copy approved over the limit counts as finished, its saved thread is gone, and its sign-off is refused with a 409
+- [x] Test: an evaluation records its set, N, the model and the effort, and each claim's decision, payout, reason, cost and time
+- [x] Test: the measures match ones worked out by hand on a small set: a right approval, a wrong amount, a wrongful decline, a wrongful approval, a needless referral and an undecided claim
+- [x] Test: an evaluation that was stopped partway shows as stopped
+- [x] The service's `POST /api/evaluations` and the backend's, with the same 409 and 503 tests as a dispatch
+- [x] `npm run check:python` passes
+- Note: the earlier guard test, "no product code mentions `data/evals`", now allows `backend/seed.py` alone, since the brief has seeding store the answer key. The tests above check that nothing from it reaches a claim operation's response
+- Note: the reseed locks `claims` first, as before, now that new tables sort before it
 
 ### Phase 5: the scoreboard
 

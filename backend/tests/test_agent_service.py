@@ -41,3 +41,25 @@ def test_the_start_says_when_the_agent_is_not_running(client):
 def test_the_agents_url(monkeypatch):
     monkeypatch.delenv("UNDERCOVER_AGENT")
     assert agent_service.agent_url() == "http://127.0.0.1:8002"
+
+
+def test_an_evaluation_is_passed_to_the_agent_with_its_set(client, monkeypatch):
+    sent = []
+
+    def post(url, json, timeout):
+        sent.append((url, json))
+        return answer(202, {"status": "accepted"})
+
+    monkeypatch.setattr(httpx, "post", post)
+    monkeypatch.setenv("UNDERCOVER_AGENT", "http://agent.test")
+    body = {"concurrency": 25, "set_name": "evaluation", "tiny": False}
+    assert client.post("/api/evaluations", json=body).status_code == 202
+    assert sent == [("http://agent.test/api/evaluations", body)]
+    wrong = body | {"set_name": "queue"}
+    assert client.post("/api/evaluations", json=wrong).status_code == 422
+
+
+def test_an_evaluation_says_when_the_agent_is_not_running(client):
+    body = {"concurrency": 5, "set_name": "held_out", "tiny": True}
+    response = client.post("/api/evaluations", json=body)
+    assert response.status_code == 503

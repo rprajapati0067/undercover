@@ -4,7 +4,7 @@ import threading
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException
@@ -45,6 +45,11 @@ app = FastAPI(title="UnderCover Agent", lifespan=lifespan)
 
 class StartDispatch(BaseModel):
     concurrency: int = Field(ge=1, le=MAX_AGENTS)
+
+
+class StartEvaluation(StartDispatch):
+    set_name: Literal["evaluation", "held_out"]
+    tiny: bool
 
 
 def carry_on_traced(claim_id: str) -> None:
@@ -90,6 +95,14 @@ def start_dispatch(body: StartDispatch, background: BackgroundTasks) -> dict[str
     """Start a dispatch of the queue with N claim agents at once."""
     run = {"kind": "dispatch", "set_name": None, "tiny": False}
     return begin(run | body.model_dump(), background)
+
+
+@app.post("/api/evaluations", operation_id="start_evaluation", status_code=202)
+def start_evaluation(
+    body: StartEvaluation, background: BackgroundTasks
+) -> dict[str, str]:
+    """Start an evaluation of a labelled set, whole or tiny, with N claim agents."""
+    return begin({"kind": "evaluation"} | body.model_dump(), background)
 
 
 @app.post("/api/claims/{claim_id}/resume", operation_id="resume_claim", status_code=202)

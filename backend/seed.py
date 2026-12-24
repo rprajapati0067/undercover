@@ -6,7 +6,15 @@ from typing import Any
 
 from sqlalchemy import insert, inspect, text
 
-from backend.db import SCHEMA, claims, engine, metadata, records
+from backend.db import (
+    SCHEMA,
+    answers,
+    claims,
+    engine,
+    held_out_claims,
+    metadata,
+    records,
+)
 
 DATA = Path(__file__).parent.parent / "data"
 RECORDS = {
@@ -21,9 +29,12 @@ def load(name: str) -> Any:
     return json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
 
 
-def queue() -> list[dict[str, Any]]:
-    """The claims queue, oldest submitted first; the file's order breaks ties."""
-    return sorted(load("claims"), key=lambda claim: claim["submitted_on"])
+ANSWERS = {"evaluation": "evals/decisions", "held_out": "evals/held_out_decisions"}
+
+
+def oldest_first(name: str) -> list[dict[str, Any]]:
+    """Claims from a file, oldest submitted first; the file's order breaks ties."""
+    return sorted(load(name), key=lambda claim: claim["submitted_on"])
 
 
 def seed() -> None:
@@ -31,12 +42,12 @@ def seed() -> None:
     with engine().begin() as db:
         if db.dialect.name == "postgresql":
             db.execute(text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}"))
-            existing = [
-                t for t in metadata.sorted_tables if inspect(db).has_table(t.name)
-            ]
+            existing = [t.name for t in metadata.sorted_tables]
+            existing = [name for name in existing if inspect(db).has_table(name)]
             if existing:
                 # claims first, the order the API reads in, so no request deadlocks us
-                names = ", ".join(t.name for t in existing)
+                existing.sort(key=lambda name: name != "claims")
+                names = ", ".join(existing)
                 db.execute(text(f"LOCK TABLE {names} IN ACCESS EXCLUSIVE MODE"))
         metadata.drop_all(db)
         metadata.create_all(db)
@@ -64,7 +75,28 @@ def seed() -> None:
                     "position": position,
                     "data": json.dumps(claim),
                 }
-                for position, claim in enumerate(queue())
+                for position, claim in enumerate(oldest_first("claims"))
+            ],
+        )
+        db.execute(
+            insert(held_out_claims),
+            [
+                {"claim_id": c["claim_id"], "position": i, "data": json.dumps(c)}
+                for i, c in enumerate(oldest_first("evals/held_out_claims"))
+            ],
+        )
+        db.execute(
+            insert(answers),
+            [
+                {
+                    "set_name": set_name,
+                    "claim_id": a["claim_id"],
+                    "decision": a["decision"],
+                    "payout": a["payout"],
+                    "tiny": a["tiny"],
+                }
+                for set_name, name in ANSWERS.items()
+                for a in load(name)
             ],
         )
 

@@ -3,9 +3,10 @@ import time
 
 import pytest
 from langchain_core.exceptions import ModelRateLimitError
+from langchain_core.runnables import RunnableConfig
 from sqlalchemy import update
 
-from agent import dispatcher, main
+from agent import checkpoint, dispatcher, main
 from backend.db import claims, engine
 from conftest import ask, create_run
 
@@ -175,3 +176,30 @@ def test_the_graph():
     mermaid = dispatcher.dispatcher().get_graph().draw_mermaid()
     assert "list_claims" in mermaid
     assert "work_claim" in mermaid
+
+
+def test_an_evaluation_works_its_copies_and_leaves_the_queue_alone(no_waits, stub):
+    queue = no_waits.get("/api/claims").json()
+    run_id = create_run(
+        no_waits, kind="evaluation", set_name="evaluation", tiny=True, concurrency=1
+    )
+    approve = ask(
+        "record_decision", decision="approve", payout=1500, reason="Yes.", section="6"
+    )
+    llm = stub(approve, "Approved.", *[r for _ in range(4) for r in declined()])
+    lines = dispatcher.dispatch(run_id, 1, llm)
+    assert len(lines) == 5
+    scored = no_waits.get(f"/api/evaluations/{run_id}").json()
+    assert scored["status"] == "finished"
+    held = scored["claims"][0]
+    assert (held["decision"], held["status"]) == ("approve", "awaiting_signoff")
+    copy = claim(no_waits, held["claim_id"])
+    config = RunnableConfig(configurable={"thread_id": copy["thread_id"]})
+    assert checkpoint.checkpointer().get_tuple(config) is None
+    signoff = no_waits.post(
+        f"/api/claims/{held['claim_id']}/signoff", json={"handler_id": "HND-01"}
+    )
+    assert signoff.status_code == 409
+    assert [c["decision"] for c in scored["claims"][1:]] == ["decline"] * 4
+    assert all(c["cost"] > 0 for c in scored["claims"])
+    assert no_waits.get("/api/claims").json() == queue

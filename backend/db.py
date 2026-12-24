@@ -59,6 +59,8 @@ claims = Table(
     Column("paid_at", String),
     Column("thread_id", String),
     Column("error", Text),
+    Column("copy_of", String),  # an evaluation's copy: the claim it copies
+    Column("evaluation_id", Integer),  # and its evaluation; never in the queue
 )
 
 records = Table(
@@ -100,6 +102,24 @@ run_claims = Table(
     Column("run_id", Integer, primary_key=True),
     Column("claim_id", String, primary_key=True),
     Column("position", Integer, nullable=False),
+)
+
+held_out_claims = Table(
+    "held_out_claims",
+    metadata,
+    Column("claim_id", String, primary_key=True),
+    Column("position", Integer, nullable=False),
+    Column("data", Text, nullable=False),
+)
+
+answers = Table(  # the handlers' decisions, which no claim operation reads
+    "answers",
+    metadata,
+    Column("set_name", String, primary_key=True),
+    Column("claim_id", String, primary_key=True),
+    Column("decision", String, nullable=False),
+    Column("payout", Float, nullable=False),
+    Column("tiny", Boolean, nullable=False),
 )
 
 usage = Table(

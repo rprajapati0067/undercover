@@ -1,5 +1,6 @@
 """Runs of the agent: dispatches over the queue and evaluations on labelled claims."""
 
+import json
 from datetime import datetime
 from typing import Any, Literal
 
@@ -9,7 +10,15 @@ from sqlalchemy import Connection, func, insert, select, update
 
 from backend.agent_service import MAX_AGENTS
 from backend.claims import Db
-from backend.db import claims, instant, run_claims, runs, usage
+from backend.db import (
+    answers,
+    claims,
+    held_out_claims,
+    instant,
+    run_claims,
+    runs,
+    usage,
+)
 
 router = APIRouter(prefix="/api/runs")
 
@@ -107,11 +116,18 @@ def show(db: Connection, run_id: int) -> dict[str, Any]:
     }
 
 
-def queue_to_work(db: Connection) -> list[str]:
-    """The queue's claims in progress, then its waiting ones, oldest submitted first."""
+def to_work(db: Connection, run: dict[str, Any]) -> list[str]:
+    """A dispatch's queue claims, or an evaluation's copies: those in progress, then
+    the waiting ones, oldest submitted first."""
+    evaluation_id = run["run_id"] if run["kind"] == "evaluation" else None
     rows = db.execute(
         select(claims.c.claim_id, claims.c.status)
-        .where(claims.c.status.in_(("in_progress", "waiting")))
+        .where(
+            claims.c.status.in_(("in_progress", "waiting")),
+            claims.c.evaluation_id.is_(None)
+            if evaluation_id is None
+            else claims.c.evaluation_id == evaluation_id,
+        )
         .order_by(claims.c.position)
     ).all()
     return [c for c, s in rows if s == "in_progress"] + [
@@ -137,15 +153,48 @@ def take(db: Connection, run_id: int, claim_id: str) -> None:
         )
 
 
+def originals(db: Connection, set_name: str, tiny: bool) -> list[dict[str, Any]]:
+    """The claims of a labelled set, oldest submitted first, or its five tiny ones."""
+    source = claims if set_name == "evaluation" else held_out_claims
+    query = select(source.c.claim_id, source.c.data).order_by(source.c.position)
+    if source is claims:
+        query = query.where(claims.c.evaluation_id.is_(None))
+    if tiny:
+        chosen = select(answers.c.claim_id).where(
+            answers.c.set_name == set_name, answers.c.tiny
+        )
+        query = query.where(source.c.claim_id.in_(chosen))
+    return [json.loads(data) for _, data in db.execute(query)]
+
+
+def copy_claims(db: Connection, run_id: int, set_name: str, tiny: bool) -> None:
+    """Copy a set's claims for an evaluation, each with a new id in its record too."""
+    for position, claim in enumerate(originals(db, set_name, tiny)):
+        copy_id = f"{claim['claim_id']}-E{run_id}"
+        db.execute(
+            insert(claims).values(
+                claim_id=copy_id,
+                position=position,
+                data=json.dumps(claim | {"claim_id": copy_id}),
+                copy_of=claim["claim_id"],
+                evaluation_id=run_id,
+            )
+        )
+
+
 @router.post("", operation_id="create_run")
 def create_run(body: NewRun, db: Db) -> dict[str, Any]:
-    """Create a dispatch or an evaluation, unless one is already running."""
+    """Create a dispatch, or an evaluation with its copies, unless one is running."""
+    if (body.kind == "evaluation") != (body.set_name is not None):
+        raise HTTPException(422, "An evaluation, and only an evaluation, has a set")
     running = db.execute(select(runs.c.run_id).where(runs.c.status == "running"))
     if running.first():
         raise HTTPException(409, "A dispatch or evaluation is already running")
     run_id = db.execute(
         insert(runs).values(**body.model_dump()).returning(runs.c.run_id)
     ).scalar_one()
+    if body.set_name:
+        copy_claims(db, run_id, body.set_name, body.tiny)
     return show(db, run_id)
 
 
@@ -173,7 +222,7 @@ def take_run_claims(run_id: int, db: Db) -> list[str]:
     run = find_run(db, run_id)
     if run["status"] != "running":
         raise HTTPException(409, f"Run {run_id} is not running")
-    claim_ids = queue_to_work(db)
+    claim_ids = to_work(db, run)
     for claim_id in claim_ids:
         take(db, run_id, claim_id)
     return claim_ids

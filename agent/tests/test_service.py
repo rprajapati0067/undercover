@@ -109,3 +109,17 @@ def test_the_service_waits_for_the_backend_to_start(monkeypatch):
     monkeypatch.setattr(service.time, "sleep", lambda seconds: None)
     service.stop_runs()
     assert answers == []
+
+
+def test_an_evaluation_is_started_with_its_set(agent_backend, monkeypatch):
+    monkeypatch.setattr(service, "dispatch", lambda run_id, n: [])
+    body = {"concurrency": 5, "set_name": "held_out", "tiny": True}
+    with TestClient(service.app) as agent:
+        assert agent.post("/api/evaluations", json=body).status_code == 202
+    [evaluation] = agent_backend.get("/api/evaluations").json()
+    assert (evaluation["set_name"], evaluation["tiny"], evaluation["claims"]) == (
+        "held_out",
+        True,
+        5,
+    )
+    assert evaluation["concurrency"] == 5

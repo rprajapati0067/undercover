@@ -2,7 +2,7 @@
 
 import logging
 import os
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException
@@ -16,6 +16,11 @@ logger = logging.getLogger(__name__)
 
 class StartDispatch(BaseModel):
     concurrency: int = Field(ge=1, le=MAX_AGENTS)
+
+
+class StartEvaluation(StartDispatch):
+    set_name: Literal["evaluation", "held_out"]
+    tiny: bool
 
 
 def agent_url() -> str:
@@ -47,3 +52,9 @@ def start(path: str, body: dict[str, Any]) -> dict[str, Any]:
 def start_dispatch(body: StartDispatch) -> dict[str, Any]:
     """Start a dispatch of the queue with N claim agents at once."""
     return start("/api/dispatches", body.model_dump())
+
+
+@router.post("/evaluations", operation_id="start_evaluation", status_code=202)
+def start_evaluation(body: StartEvaluation) -> dict[str, Any]:
+    """Start an evaluation of a labelled set, whole or tiny, with N claim agents."""
+    return start("/api/evaluations", body.model_dump())

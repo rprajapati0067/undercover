@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import FastAPI
 from sqlalchemy import inspect, select
 
-from backend import agent_service, claims, documents, runs
+from backend import agent_service, claims, documents, evaluations, runs
 from backend.claims import Db
 from backend.db import engine, records
 from backend.seed import seed
@@ -27,6 +27,7 @@ app.include_router(claims.router)
 app.include_router(documents.router)
 app.include_router(runs.router)
 app.include_router(agent_service.router)
+app.include_router(evaluations.router)
 
 
 @app.get("/api/health", operation_id="health")
