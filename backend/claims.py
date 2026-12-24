@@ -16,7 +16,6 @@ from backend.db import (
     now,
     record,
     records,
-    run_claims,
     runs,
     steps,
     usage,
@@ -31,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 class StartClaim(BaseModel):
-    run_id: int
+    run_id: int | None
     thread_id: str
 
 
@@ -195,25 +194,13 @@ def calculate_payout(claim_id: str, body: PayoutRequest, db: Db) -> Payout:
 
 @router.post("/{claim_id}/start", operation_id="start_claim")
 def start_claim(claim_id: str, body: StartClaim, db: Db) -> dict[str, Any]:
-    """Start work on a waiting claim as part of a run."""
+    """Start work on a waiting claim, as part of a run or with none."""
     row = find(db, claim_id)
     expect_status(row, "waiting")
-    run = (
-        db.execute(select(runs).where(runs.c.run_id == body.run_id)).mappings().first()
-    )
-    if run is None or run["status"] != "running":
-        raise HTTPException(409, f"Run {body.run_id} is not running")
-    started = set(
-        db.execute(
-            select(run_claims.c.claim_id).where(run_claims.c.run_id == body.run_id)
-        ).scalars()
-    )
-    if run["cap"] and claim_id not in started and len(started) >= run["cap"]:
-        raise HTTPException(
-            409, f"Run {body.run_id} has reached its cap of {run['cap']}"
-        )
-    if claim_id not in started:
-        db.execute(insert(run_claims).values(run_id=body.run_id, claim_id=claim_id))
+    if body.run_id is not None:
+        run = db.execute(select(runs.c.status).where(runs.c.run_id == body.run_id))
+        if run.scalar() != "running":
+            raise HTTPException(409, f"Run {body.run_id} is not running")
     change(
         db, claim_id, status="in_progress", run_id=body.run_id, thread_id=body.thread_id
     )

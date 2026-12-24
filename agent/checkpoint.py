@@ -2,6 +2,7 @@
 
 import os
 from functools import cache
+from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
@@ -12,6 +13,7 @@ from psycopg_pool import ConnectionPool
 
 SCHEMA = "undercover"
 POOL_SIZE = 4
+POOL_WAIT = 300  # seconds a claim agent waits for a connection before it fails
 
 
 def check(connection: Connection) -> None:
@@ -20,15 +22,19 @@ def check(connection: Connection) -> None:
 
 
 @cache
-def checkpointer() -> BaseCheckpointSaver:
-    """Return this process's checkpointer, creating its tables the first time."""
-    url = os.getenv("DATABASE_URL")
-    if not url:
-        return InMemorySaver()
-    pool = ConnectionPool(
-        url,
+def memory() -> InMemorySaver:
+    """Return this process's saver in memory, for running without a database."""
+    return InMemorySaver()
+
+
+@cache
+def pool() -> ConnectionPool[Any]:
+    """Return this process's connections to Supabase, creating the tables once."""
+    connections = ConnectionPool(
+        os.environ["DATABASE_URL"],
         min_size=2,  # opening a connection to Supabase takes seconds
         max_size=POOL_SIZE,
+        timeout=POOL_WAIT,
         kwargs={
             "autocommit": True,
             "prepare_threshold": 0,
@@ -38,8 +44,14 @@ def checkpointer() -> BaseCheckpointSaver:
         check=check,
         open=True,
     )
-    with pool.connection() as connection:
+    with connections.connection() as connection:
         connection.execute(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA}")
-    saver = PostgresSaver(pool)  # type: ignore[arg-type]
-    saver.setup()
-    return saver
+    PostgresSaver(connections).setup()  # type: ignore[arg-type]
+    return connections
+
+
+def checkpointer() -> BaseCheckpointSaver:
+    """Return a saver for one claim run: its own lock, on the process's shared pool."""
+    if not os.getenv("DATABASE_URL"):
+        return memory()
+    return PostgresSaver(pool())  # type: ignore[arg-type]

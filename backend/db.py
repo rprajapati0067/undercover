@@ -25,11 +25,17 @@ from sqlalchemy import (
 
 SCHEMA = "undercover"
 POOL_SIZE = 4
+POOL_WAIT = 300  # seconds a request waits for a connection before it fails
 
 
 def now() -> str:
     """Return the time now as ISO text, the same on SQLite and Postgres."""
     return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def instant() -> str:
+    """Return the time now as precise ISO text, for timing runs."""
+    return datetime.now(UTC).isoformat()
 
 
 metadata = MetaData()
@@ -77,11 +83,14 @@ runs = Table(
     "runs",
     metadata,
     Column("run_id", Integer, primary_key=True, autoincrement=True),
-    Column("cap", Integer, nullable=False),
+    Column("kind", String, nullable=False),
+    Column("concurrency", Integer, nullable=False),
     Column("status", String, nullable=False, default="running"),
-    Column("summary", Text),
-    Column("todos", Text, nullable=False, default="[]"),
-    Column("started_at", String, nullable=False, default=now),
+    Column("set_name", String),
+    Column("tiny", Boolean, nullable=False),
+    Column("model", String, nullable=False),
+    Column("reasoning_effort", String, nullable=False),
+    Column("started_at", String, nullable=False, default=instant),
     Column("finished_at", String),
 )
 
@@ -90,6 +99,7 @@ run_claims = Table(
     metadata,
     Column("run_id", Integer, primary_key=True),
     Column("claim_id", String, primary_key=True),
+    Column("position", Integer, nullable=False),
 )
 
 usage = Table(
@@ -129,6 +139,7 @@ def engine_for(url: str) -> Engine:
         connect_args={"options": f"-c search_path={SCHEMA}"},
         pool_size=POOL_SIZE,
         max_overflow=0,
+        pool_timeout=POOL_WAIT,
         pool_pre_ping=True,  # the pooler closes idle connections
         pool_recycle=300,
     )

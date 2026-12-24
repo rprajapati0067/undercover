@@ -7,6 +7,7 @@ from fastapi import BackgroundTasks, FastAPI
 
 from agent import tracing
 from agent.checkpoint import checkpointer
+from agent.dispatcher import resuming
 from agent.main import carry_on
 
 
@@ -21,8 +22,12 @@ app = FastAPI(title="UnderCover Agent", lifespan=lifespan)
 
 
 def carry_on_traced(claim_id: str) -> None:
-    """Carry a claim on and send its traces to Langfuse."""
-    print(carry_on(claim_id, None), flush=True)
+    """Carry a claim on, tracing it in Langfuse; a dispatch skips it meanwhile."""
+    resuming.add(claim_id)
+    try:
+        print(carry_on(claim_id, None), flush=True)
+    finally:
+        resuming.discard(claim_id)
     tracing.flush()
 
 

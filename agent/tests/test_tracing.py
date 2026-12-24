@@ -44,7 +44,7 @@ def test_each_claim_is_tagged_with_its_run(monkeypatch):
 def test_importing_the_agent_does_not_load_env():
     env = {k: v for k, v in os.environ.items() if k != "DATABASE_URL"}
     code = (
-        "import os, agent.main, agent.queue_agent; print('DATABASE_URL' in os.environ)"
+        "import os, agent.main, agent.dispatcher; print('DATABASE_URL' in os.environ)"
     )
     result = subprocess.run(  # noqa: S603
         [sys.executable, "-c", code],

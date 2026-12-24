@@ -2,7 +2,7 @@ from itertools import count
 
 from agent import main
 from backend.db import engine, usage
-from conftest import USAGE, ask
+from conftest import USAGE, ask, create_run
 
 
 def rows(claim_id="CLM-1001"):
@@ -12,7 +12,7 @@ def rows(claim_id="CLM-1001"):
 
 
 def new_run(client):
-    return client.post("/api/runs", json={"cap": 0}).json()["run_id"]
+    return create_run(client)
 
 
 def approve(payout):

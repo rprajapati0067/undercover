@@ -1,8 +1,7 @@
-import pytest
 from fastapi.testclient import TestClient
 
-from agent import main, queue_agent, service
-from conftest import ask
+from agent import dispatcher, main, service
+from conftest import ask, create_run
 
 
 def approve(payout):
@@ -16,7 +15,7 @@ def approve(payout):
 
 
 def held(client, claim_id, stub):
-    run_id = client.post("/api/runs", json={"cap": 0}).json()["run_id"]
+    run_id = create_run(client)
     body = {"run_id": run_id, "thread_id": f"{claim_id}-t"}
     client.post(f"/api/claims/{claim_id}/start", json=body)
     main.run(claim_id, f"{claim_id}-t", None, stub(approve(1500.0), "Approved."))
@@ -39,15 +38,14 @@ def test_the_service_picks_a_signed_off_claim_back_up(agent_backend, stub, monke
     assert (paid["status"], paid["paid"]) == ("decided", True)
 
 
-def test_a_run_first_carries_on_stopped_and_signed_off_claims(agent_backend, stub):
-    held(agent_backend, "CLM-1003", stub)
-    run_id = agent_backend.post("/api/runs", json={"cap": 0}).json()["run_id"]
-    llm = stub(ask("get_claim"), KeyboardInterrupt(), approve(300.0), "Approved.")
-    with pytest.raises(KeyboardInterrupt):
-        main.work_claim("CLM-1001", run_id, llm)
-    lines = queue_agent.carry_on_stopped(llm)
-    assert lines == [
-        "CLM-1001: approve, payout $300.00, paid",
-        "CLM-1003: approve, payout $1,500.00, paid",
-    ]
-    assert claim(agent_backend, "CLM-1001")["attempts"] == 0
+def test_a_claim_is_marked_as_resuming_while_the_service_carries_it_on(monkeypatch):
+    seen = []
+
+    def carry_on(claim_id, run_id):
+        seen.append(set(dispatcher.resuming))
+        return f"{claim_id}: done"
+
+    monkeypatch.setattr(service, "carry_on", carry_on)
+    service.carry_on_traced("CLM-1003")
+    assert seen == [{"CLM-1003"}]
+    assert dispatcher.resuming == set()

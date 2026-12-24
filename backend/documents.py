@@ -49,8 +49,5 @@ def read_section(document: Document, number: str) -> dict[str, str]:
 
 @router.get("/instructions", operation_id="get_instructions")
 def get_instructions() -> dict[str, str]:
-    """Get the agent's instructions for running the queue and for working a claim."""
-    return {
-        name: (INSTRUCTIONS / f"{name}.md").read_text(encoding="utf-8")
-        for name in ("queue", "claim")
-    }
+    """Get the claim agent's instructions."""
+    return {"claim": (INSTRUCTIONS / "claim.md").read_text(encoding="utf-8")}

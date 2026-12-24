@@ -30,3 +30,10 @@ def test_a_closed_connection_is_replaced_before_use(monkeypatch):
     monkeypatch.setattr(db, "create_engine", lambda url, **kwargs: made.update(kwargs))
     db.engine_for.__wrapped__("postgresql+psycopg://u:p@h/postgres")
     assert made["pool_pre_ping"] is True
+
+
+def test_a_request_waits_for_a_connection_rather_than_fail(monkeypatch):
+    made = {}
+    monkeypatch.setattr(db, "create_engine", lambda url, **kwargs: made.update(kwargs))
+    db.engine_for.__wrapped__("postgresql+psycopg://u:p@h/postgres")
+    assert made["pool_timeout"] == db.POOL_WAIT == 300

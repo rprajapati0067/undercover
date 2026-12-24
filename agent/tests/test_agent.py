@@ -3,7 +3,7 @@ from langchain_core.messages import AIMessage
 from openai import APITimeoutError
 
 from agent import main
-from conftest import StubModel, ask
+from conftest import StubModel, ask, create_run
 
 
 def steps(client, claim_id="CLM-1001"):
@@ -15,7 +15,7 @@ def claim(client, claim_id="CLM-1001"):
 
 
 def new_run(client):
-    return client.post("/api/runs", json={"cap": 0}).json()["run_id"]
+    return create_run(client)
 
 
 def start(client, claim_id="CLM-1001", thread_id="thread-1"):

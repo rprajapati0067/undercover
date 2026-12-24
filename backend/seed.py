@@ -21,6 +21,11 @@ def load(name: str) -> Any:
     return json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
 
 
+def queue() -> list[dict[str, Any]]:
+    """The claims queue, oldest submitted first; the file's order breaks ties."""
+    return sorted(load("claims"), key=lambda claim: claim["submitted_on"])
+
+
 def seed() -> None:
     """Replace everything in our tables with the records in data/."""
     with engine().begin() as db:
@@ -59,7 +64,7 @@ def seed() -> None:
                     "position": position,
                     "data": json.dumps(claim),
                 }
-                for position, claim in enumerate(load("claims"))
+                for position, claim in enumerate(queue())
             ],
         )
 

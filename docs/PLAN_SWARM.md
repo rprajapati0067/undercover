@@ -177,20 +177,22 @@ This comes first because it changes nothing about how claims are worked. Everyth
 
 The heart of the brief: code instead of a model chooses the claims, and N claim agents work at once.
 
-- [ ] `agent/dispatcher.py` builds the lab's graph (`list_claims`, `fan_out` with `Send`, `work_claim`) with no model and no checkpointer, and `dispatch(run_id, n)` invokes it with `max_concurrency=n`
-- [ ] `main.work_claim(claim_id, run_id)` is the only call from the dispatcher into the claim agent; `agent/queue_agent.py`, `backend/instructions/queue.md`, the to-do list and `--cap` are gone
-- [ ] Runs are reshaped; `POST /api/runs/{run_id}/work` lists claims in progress first, then waiting ones oldest submitted first; seeding orders the queue by `submitted_on`, and on Supabase it locks only the tables that exist
-- [ ] Test: never more than N claims are worked at once (a stand-in claim agent counts how many are running, for N of 1, 3 and 25)
-- [ ] Test on a stub model that raises `ModelRateLimitError` once: the claim carries on from its saved step, with one attempt, one decision and one payment
-- [ ] Test: a claim that keeps hitting rate limits stays in progress with its thread, a step says so, and the other claims in the dispatch are finished
-- [ ] Test: a claim that fails with another error goes back to the queue and is tried once more in the same dispatch; one that fails twice is left for a handler, and the dispatch finishes
-- [ ] Test: a dispatch carries on a claim left in progress by an earlier one as the same attempt, on the same thread
-- [ ] Test: a dispatch skips a claim the service is resuming
-- [ ] Test: the run's summary is built from the records: the counts, each payout waiting for sign-off, each claim left for a handler or in progress, the model cost and the time
-- [ ] Test: each claim run gets its own saver on one shared pool (checked on a Postgres URL without connecting); the pool and the engine wait for a connection rather than fail
-- [ ] Test: each claim's trace config carries `langfuse_tags` with its run's id, and none without a run
-- [ ] Test: `uv run -m agent CLM-1001` works the claim with no run; `uv run -m agent` with no id prints the usage
-- [ ] `npm run check:python` passes
+- [x] `agent/dispatcher.py` builds the lab's graph (`list_claims`, `fan_out` with `Send`, `work_claim`) with no model and no checkpointer, and `dispatch(run_id, n)` invokes it with `max_concurrency=n`
+- [x] `main.work_claim(claim_id, run_id)` is the only call from the dispatcher into the claim agent; `agent/queue_agent.py`, `backend/instructions/queue.md`, the to-do list and `--cap` are gone
+- [x] Runs are reshaped; `POST /api/runs/{run_id}/work` lists claims in progress first, then waiting ones oldest submitted first; seeding orders the queue by `submitted_on`, and on Supabase it locks only the tables that exist
+- [x] Test: never more than N claims are worked at once (a stand-in claim agent counts how many are running, for N of 1, 3 and 25)
+- [x] Test on a stub model that raises `ModelRateLimitError` once: the claim carries on from its saved step, with one attempt, one decision and one payment
+- [x] Test: a claim that keeps hitting rate limits stays in progress with its thread, a step says so, and the other claims in the dispatch are finished
+- [x] Test: a claim that fails with another error goes back to the queue and is tried once more in the same dispatch; one that fails twice is left for a handler, and the dispatch finishes
+- [x] Test: a dispatch carries on a claim left in progress by an earlier one as the same attempt, on the same thread
+- [x] Test: a dispatch skips a claim the service is resuming
+- [x] Test: the run's summary is built from the records: the counts, each payout waiting for sign-off, each claim left for a handler or in progress, the model cost and the time
+- [x] Test: each claim run gets its own saver on one shared pool (checked on a Postgres URL without connecting); the pool and the engine wait for a connection rather than fail
+- [x] Test: each claim's trace config carries `langfuse_tags` with its run's id, and none without a run
+- [x] Test: `uv run -m agent CLM-1001` works the claim with no run; `uv run -m agent` with no id prints the usage
+- [x] `npm run check:python` passes
+- Note: in LangGraph 1.2.12, a failure in a node with several `Send` tasks at once never reached the node's `error_handler`; the whole graph raised instead. It worked with a single `Send`. LangGraph 1.3.6 fixes this, so `langgraph>=1.3.6` is now a direct dependency (`uv add`), which moved LangChain from 1.4.2 to 1.7.1. LangGraph's types don't yet include handlers that take a `NodeError`, so the handler is passed with one `cast`, with a comment
+- Note: the tests raise a new rate-limit error each time, as a provider does; one error object raised repeatedly collects LangGraph's notes on every pass
 
 ### Phase 3: starting a dispatch from the dashboard
 

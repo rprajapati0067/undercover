@@ -35,14 +35,26 @@ def client(tmp_path, monkeypatch):
         yield test_client
 
 
+RUN = {
+    "kind": "dispatch",
+    "concurrency": 3,
+    "set_name": None,
+    "tiny": False,
+    "model": "stub",
+    "reasoning_effort": "none",
+}
+
+
+def create_run(client, **changes) -> int:
+    """Stop any run still running and create a new one."""
+    client.post("/api/runs/stop")
+    return client.post("/api/runs", json=RUN | changes).json()["run_id"]
+
+
 @pytest.fixture
 def new_run(client):
-    """Start a run with a cap."""
-
-    def start(cap: int = 0) -> int:
-        return client.post("/api/runs", json={"cap": cap}).json()["run_id"]
-
-    return start
+    """Create a dispatch."""
+    return lambda: create_run(client)
 
 
 class StubModel(GenericFakeChatModel):
@@ -71,7 +83,7 @@ def agent_backend(client, monkeypatch):
     """Point the agent at the test backend, with no waits between retries."""
     monkeypatch.setattr(backend_api, "backend", lambda: TestClient(app))
     monkeypatch.setattr(main, "RETRY_DELAY", 0)
-    checkpoint.checkpointer.cache_clear()
+    checkpoint.memory.cache_clear()
     return client
 
 

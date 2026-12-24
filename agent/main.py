@@ -132,7 +132,7 @@ def claim_tools(claim_id: str) -> list[BaseTool]:
 
 
 def instructions(name: str) -> str:
-    """Return the agent's instructions for the queue or a claim."""
+    """Return one of the agent's instructions, such as the claim instructions."""
     return call("GET", "/api/instructions")[name]
 
 
@@ -347,7 +347,7 @@ def outcome(claim_id: str) -> str:
     return report(claim)
 
 
-def error_text(error: Exception) -> str:
+def error_text(error: BaseException) -> str:
     """Describe an error in a short line."""
     return f"{type(error).__name__}: {error}"[:300]
 
