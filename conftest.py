@@ -15,6 +15,7 @@ OUTSIDE_KEYS = (
     "LANGFUSE_BASE_URL",
 )
 NO_AGENT = "http://127.0.0.1:9"
+USAGE = {"prompt_tokens": 1000, "completion_tokens": 100, "cost": 0.002}
 
 
 @pytest.fixture(autouse=True)
@@ -56,6 +57,7 @@ class StubModel(GenericFakeChatModel):
             raise reply
         if isinstance(reply, str):
             reply = AIMessage(content=reply)
+        reply = reply.model_copy(update={"response_metadata": {"token_usage": USAGE}})
         return ChatResult(generations=[ChatGeneration(message=reply)])
 
 

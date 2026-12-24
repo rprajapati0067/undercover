@@ -2,9 +2,12 @@
 
 import json
 import os
+import time
+import uuid
 from typing import Annotated, Any, Literal, TypedDict, cast
 
 import httpx
+from langchain_core.exceptions import ModelRateLimitError, ModelTimeoutError
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
@@ -19,7 +22,7 @@ from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.types import RetryPolicy, interrupt
+from langgraph.types import Command, RetryPolicy, interrupt
 from pydantic import SecretStr, ValidationError
 
 from agent.backend_api import BackendError, call
@@ -28,27 +31,46 @@ from agent.tracing import thread_config
 from backend.payout import Benefit, Line
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
+DEFAULT_MODEL = "openai/gpt-6-luna"
+DEFAULT_EFFORT = "low"
 MODEL_TIMEOUT = 120
 RETRY_DELAY = 2.0
 MODEL_ATTEMPTS = 3
 CLAIM_MODEL_CALLS = 30
 RECURSION_LIMIT = 100
+PASSED_ON = (ModelRateLimitError, ModelTimeoutError)  # the dispatcher retries these
 DOCUMENT_NAMES = {"wording": "Policy wording", "manual": "Claims manual"}
 Document = Literal["wording", "manual"]
 
 
-def model() -> ChatOpenAI:
-    """Return the model named in MODEL_NAME, or DeepSeek V4.1 Flash by default."""
+def model_settings() -> tuple[str, str]:
+    """Return the model and its reasoning effort: MODEL_NAME with none, or default."""
     name = os.getenv("MODEL_NAME")
+    return (name, "none") if name else (DEFAULT_MODEL, DEFAULT_EFFORT)
+
+
+def model() -> ChatOpenAI:
+    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
+    name, effort = model_settings()
     return ChatOpenAI(
-        model=name or DEFAULT_MODEL,
+        model=name,
         base_url=OPENROUTER_BASE_URL,
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
-        reasoning_effort=None if name else "low",
+        reasoning_effort=None if effort == "none" else effort,
         timeout=MODEL_TIMEOUT,
         max_retries=0,
     )
+
+
+def record_usage(claim_id: str, run_id: int | None, **usage: float) -> None:
+    """Record tokens, cost or seconds of work on a claim, with its run or none."""
+    body = {"run_id": run_id, "input_tokens": 0, "output_tokens": 0, "cost": 0.0}
+    call("POST", f"/api/claims/{claim_id}/usage", body | {"seconds": 0.0} | usage)
+
+
+def clock() -> float:
+    """Return the time in seconds, for measuring work."""
+    return time.monotonic()
 
 
 def step(kind: str, text: str, claim_id: str) -> None:
@@ -168,8 +190,9 @@ def after_outcome(state: ClaimState) -> str:
     return "pay" if state["status"] == "in_progress" else END
 
 
-def graph(claim_id: str, llm: BaseChatModel) -> CompiledStateGraph:
-    """Build the claim agent's graph for one claim, saving progress after every step."""
+def graph(claim_id: str, llm: BaseChatModel, run_id: int | None) -> CompiledStateGraph:
+    """Build the claim agent's graph for one claim, saving progress after every step;
+    its model calls are recorded with the run."""
     tools = {t.name: t for t in claim_tools(claim_id)}
     model_with_tools = llm.bind_tools(list(tools.values()))
 
@@ -177,6 +200,14 @@ def graph(claim_id: str, llm: BaseChatModel) -> CompiledStateGraph:
         """Call the model with the claim instructions and the work so far."""
         system = SystemMessage(instructions("claim"))
         message = model_with_tools.invoke([system, *state["messages"]])
+        usage = message.response_metadata["token_usage"]
+        record_usage(
+            claim_id,
+            run_id,
+            input_tokens=usage["prompt_tokens"],
+            output_tokens=usage["completion_tokens"],
+            cost=usage["cost"],
+        )
         return {"messages": [message], "model_calls": state["model_calls"] + 1}
 
     def run_tools(state: ClaimState) -> dict[str, Any]:
@@ -246,7 +277,31 @@ def graph(claim_id: str, llm: BaseChatModel) -> CompiledStateGraph:
     return builder.compile(checkpointer=checkpointer())
 
 
-def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
+def work(
+    agent: CompiledStateGraph,
+    start: Any,
+    thread_id: str,
+    claim_id: str,
+    run_id: int | None,
+) -> dict[str, Any]:
+    """Run the graph until it ends or waits, recording its working time with the run."""
+    began = clock()
+    try:
+        return agent.invoke(
+            start,
+            thread_config(thread_id, RECURSION_LIMIT, run_id),
+            durability="sync",
+        )
+    finally:
+        record_usage(claim_id, run_id, seconds=clock() - began)
+
+
+def run(
+    claim_id: str,
+    thread_id: str,
+    run_id: int | None,
+    llm: BaseChatModel | None = None,
+) -> str:
     """Work one claim on a new thread and return the agent's last reply."""
     start: ClaimState = {
         "messages": [HumanMessage(f"Work claim {claim_id}.")],
@@ -256,7 +311,95 @@ def run(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
         "payout": 0.0,
         "status": "in_progress",
     }
-    result = graph(claim_id, llm or model()).invoke(
-        start, thread_config(thread_id, RECURSION_LIMIT), durability="sync"
-    )
-    return reply(result)
+    agent = graph(claim_id, llm or model(), run_id)
+    return reply(work(agent, start, thread_id, claim_id, run_id))
+
+
+def report(claim: dict) -> str:
+    """Describe a worked claim in one line."""
+    line = f"{claim['claim_id']}: {claim['decision']}"
+    if claim["decision"] == "approve":
+        line += f", payout ${claim['payout']:,.2f}"
+        if claim["paid"]:
+            line += ", paid"
+        elif claim["status"] == "awaiting_signoff":
+            line += ", waiting for a handler's sign-off"
+        else:
+            line += ", not yet paid"
+    return line
+
+
+def failed(claim_id: str, error: str) -> str:
+    """Record a failed attempt and describe it in one line."""
+    if call("GET", f"/api/claims/{claim_id}")["decision"]:
+        return f"{claim_id}: decided, then stopped ({error}). It is carried on later."
+    claim = call("POST", f"/api/claims/{claim_id}/fail", {"error": error})
+    if claim["status"] == "handler":
+        return f"{claim_id}: failed twice ({error}). Left for a handler."
+    return f"{claim_id}: failed ({error}). Back in the queue to try again."
+
+
+def outcome(claim_id: str) -> str:
+    """Report a claim the agent has finished with, or count it as a failure."""
+    claim = call("GET", f"/api/claims/{claim_id}")
+    if claim["status"] == "in_progress" and claim["decision"] is None:
+        return failed(claim_id, "Finished without recording a decision")
+    return report(claim)
+
+
+def error_text(error: Exception) -> str:
+    """Describe an error in a short line."""
+    return f"{type(error).__name__}: {error}"[:300]
+
+
+def carry_on(
+    claim_id: str, run_id: int | None, llm: BaseChatModel | None = None
+) -> str:
+    """Carry a claim on from its saved thread: after a stop or a sign-off."""
+    claim = call("GET", f"/api/claims/{claim_id}")
+    if claim["status"] != "in_progress":
+        return report(claim)
+    thread_id = claim["thread_id"]
+    agent = graph(claim_id, llm or model(), run_id)
+    state = agent.get_state({"configurable": {"thread_id": thread_id}})
+    try:
+        if state.interrupts:
+            if claim["signed_off_by"] is None:
+                return report(claim)
+            answer = {
+                "handler_id": claim["signed_off_by"],
+                "signed_off_at": claim["signed_off_at"],
+            }
+            work(agent, Command(resume=answer), thread_id, claim_id, run_id)
+        elif state.next:
+            work(agent, None, thread_id, claim_id, run_id)
+        else:
+            return failed(claim_id, "No saved progress to carry on from")
+    except PASSED_ON:
+        raise
+    except Exception as error:  # one bad claim must not stop the others
+        return failed(claim_id, error_text(error))
+    return outcome(claim_id)
+
+
+def work_claim(
+    claim_id: str, run_id: int | None, llm: BaseChatModel | None = None
+) -> str:
+    """Work one claim, or carry it on if it is in progress, and report in one line.
+    The claim agent's one entry point: rate limits and timeouts are passed on."""
+    claim = call("GET", f"/api/claims/{claim_id}")
+    if claim["status"] == "in_progress" and claim["thread_id"]:
+        return carry_on(claim_id, run_id, llm)
+    thread_id = f"{claim_id}-{uuid.uuid4().hex[:8]}"
+    try:
+        body = {"run_id": run_id, "thread_id": thread_id}
+        call("POST", f"/api/claims/{claim_id}/start", body)
+    except BackendError as error:
+        return f"{claim_id}: not started. {error}"
+    try:
+        run(claim_id, thread_id, run_id, llm)
+    except PASSED_ON:
+        raise
+    except Exception as error:  # one bad claim must not stop the others
+        return failed(claim_id, error_text(error))
+    return outcome(claim_id)

@@ -92,6 +92,19 @@ run_claims = Table(
     Column("claim_id", String, primary_key=True),
 )
 
+usage = Table(
+    "usage",
+    metadata,
+    Column("usage_id", Integer, primary_key=True, autoincrement=True),
+    Column("run_id", Integer),
+    Column("claim_id", String, nullable=False),
+    Column("input_tokens", Integer, nullable=False),
+    Column("output_tokens", Integer, nullable=False),
+    Column("cost", Float, nullable=False),
+    Column("seconds", Float, nullable=False),
+    Column("created_at", String, nullable=False, default=now),
+)
+
 
 def db_path() -> Path:
     """Return the SQLite file, from UNDERCOVER_DB or the default."""

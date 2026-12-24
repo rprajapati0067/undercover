@@ -10,7 +10,17 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import Connection, RowMapping, insert, select, update
 
-from backend.db import claims, get_db, now, record, records, run_claims, runs, steps
+from backend.db import (
+    claims,
+    get_db,
+    now,
+    record,
+    records,
+    run_claims,
+    runs,
+    steps,
+    usage,
+)
 from backend.payout import Payout, PayoutRequest, work_out_payout
 
 router = APIRouter(prefix="/api/claims")
@@ -42,6 +52,14 @@ class SignOff(BaseModel):
 
 class Failure(BaseModel):
     error: str
+
+
+class Usage(BaseModel):
+    run_id: int | None
+    input_tokens: int
+    output_tokens: int
+    cost: float
+    seconds: float
 
 
 class NewStep(BaseModel):
@@ -301,4 +319,12 @@ def add_step(claim_id: str, body: NewStep, db: Db) -> dict[str, str]:
     """Record a step on a claim."""
     find(db, claim_id)
     add(db, claim_id, body.kind, body.text)
+    return {"status": "recorded"}
+
+
+@router.post("/{claim_id}/usage", operation_id="record_usage")
+def record_usage(claim_id: str, body: Usage, db: Db) -> dict[str, str]:
+    """Record the tokens, cost or seconds of work on a claim, with its run or none."""
+    find(db, claim_id)
+    db.execute(insert(usage).values(claim_id=claim_id, **body.model_dump()))
     return {"status": "recorded"}

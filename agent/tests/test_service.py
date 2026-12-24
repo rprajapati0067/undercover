@@ -19,7 +19,7 @@ def held(client, claim_id, stub):
     run_id = client.post("/api/runs", json={"cap": 0}).json()["run_id"]
     body = {"run_id": run_id, "thread_id": f"{claim_id}-t"}
     client.post(f"/api/claims/{claim_id}/start", json=body)
-    main.run(claim_id, f"{claim_id}-t", stub(approve(1500.0), "Approved."))
+    main.run(claim_id, f"{claim_id}-t", None, stub(approve(1500.0), "Approved."))
     client.post(f"/api/claims/{claim_id}/signoff", json={"handler_id": "HND-01"})
 
 
@@ -44,7 +44,7 @@ def test_a_run_first_carries_on_stopped_and_signed_off_claims(agent_backend, stu
     run_id = agent_backend.post("/api/runs", json={"cap": 0}).json()["run_id"]
     llm = stub(ask("get_claim"), KeyboardInterrupt(), approve(300.0), "Approved.")
     with pytest.raises(KeyboardInterrupt):
-        queue_agent.work_claim(run_id, "CLM-1001", llm)
+        main.work_claim("CLM-1001", run_id, llm)
     lines = queue_agent.carry_on_stopped(llm)
     assert lines == [
         "CLM-1001: approve, payout $300.00, paid",

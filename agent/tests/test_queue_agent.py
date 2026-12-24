@@ -5,7 +5,7 @@ import dotenv
 import pytest
 from langchain_core.messages import AIMessage
 
-from agent import queue_agent
+from agent import main, queue_agent
 from conftest import ask
 
 PROVIDER_DOWN = [RuntimeError("provider down")] * 3
@@ -70,7 +70,7 @@ def test_cap_leaves_the_rest_waiting(agent_backend, stub):
     run(stub, queue, declined(), 1)
     assert claim(agent_backend, "CLM-1001")["status"] == "decided"
     assert claim(agent_backend, "CLM-1002")["status"] == "waiting"
-    line = queue_agent.work_claim(1, "CLM-1003", None)
+    line = main.work_claim("CLM-1003", 1, None)
     assert "not started" in line
 
 
@@ -118,7 +118,7 @@ def test_claim_that_fails_twice_is_left_for_a_handler(agent_backend, stub):
 
 def test_no_decision_counts_as_a_failure(agent_backend, stub):
     run_id = agent_backend.post("/api/runs", json={"cap": 0}).json()["run_id"]
-    line = queue_agent.work_claim(run_id, "CLM-1001", stub(AIMessage(content="Hmm.")))
+    line = main.work_claim("CLM-1001", run_id, stub(AIMessage(content="Hmm.")))
     assert "without recording a decision" in line
     assert "Back in the queue" in line
     assert claim(agent_backend, "CLM-1001")["attempts"] == 1
@@ -141,7 +141,7 @@ def test_decided_claim_is_not_worked_again(agent_backend, stub):
         queue_agent.run_claims(["CLM-1001"], stub(*declined())) == "CLM-1001: decline"
     )
     run_id = agent_backend.post("/api/runs", json={"cap": 0}).json()["run_id"]
-    line = queue_agent.work_claim(run_id, "CLM-1001", None)
+    line = main.work_claim("CLM-1001", run_id, None)
     assert line.startswith("CLM-1001: not started")
     assert claim(agent_backend, "CLM-1001")["decision"] == "decline"
     line = queue_agent.run_claims(["CLM-1001"], None)
@@ -158,9 +158,9 @@ def test_named_claims_are_worked_in_one_run(agent_backend, stub, monkeypatch):
     seen = []
     real = queue_agent.work_claim
 
-    def work(run_id, claim_id, llm):
+    def work(claim_id, run_id, llm):
         seen.append(agent_backend.get("/api/runs/current").json()["todos"])
-        return real(run_id, claim_id, llm)
+        return real(claim_id, run_id, llm)
 
     monkeypatch.setattr(queue_agent, "work_claim", work)
     queue_agent.run_claims(["CLM-1001"], stub(*declined()))
@@ -181,11 +181,11 @@ def test_named_claims_are_worked_in_one_run(agent_backend, stub, monkeypatch):
 def test_report_on_an_approval():
     approved = {"claim_id": "CLM-1001", "decision": "approve", "payout": 1250.0}
     paid = approved | {"paid": True, "status": "decided"}
-    assert queue_agent.report(paid) == "CLM-1001: approve, payout $1,250.00, paid"
+    assert main.report(paid) == "CLM-1001: approve, payout $1,250.00, paid"
     held = approved | {"paid": False, "status": "awaiting_signoff"}
-    assert queue_agent.report(held).endswith("sign-off")
+    assert main.report(held).endswith("sign-off")
     unpaid = approved | {"paid": False, "status": "in_progress"}
-    assert queue_agent.report(unpaid).endswith("not yet paid")
+    assert main.report(unpaid).endswith("not yet paid")
 
 
 def test_command_line(monkeypatch, capsys):
