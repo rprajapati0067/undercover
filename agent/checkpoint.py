@@ -12,7 +12,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 SCHEMA = "undercover"
-POOL_SIZE = 4
+POOL_SIZE = 8  # the transaction pooler shares a few real connections among them
 POOL_WAIT = 300  # seconds a claim agent waits for a connection before it fails
 
 
@@ -37,7 +37,7 @@ def pool() -> ConnectionPool[Any]:
         timeout=POOL_WAIT,
         kwargs={
             "autocommit": True,
-            "prepare_threshold": 0,
+            "prepare_threshold": None,  # the transaction pooler can't keep them
             "row_factory": dict_row,
             "options": f"-c search_path={SCHEMA}",
         },

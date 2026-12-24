@@ -24,7 +24,7 @@ from sqlalchemy import (
 )
 
 SCHEMA = "undercover"
-POOL_SIZE = 4
+POOL_SIZE = 8  # the transaction pooler shares a few real connections among them
 POOL_WAIT = 300  # seconds a request waits for a connection before it fails
 
 
@@ -156,7 +156,8 @@ def engine_for(url: str) -> Engine:
         return create_engine(url)
     return create_engine(
         url,
-        connect_args={"options": f"-c search_path={SCHEMA}"},
+        # the transaction pooler can't keep prepared statements between transactions
+        connect_args={"options": f"-c search_path={SCHEMA}", "prepare_threshold": None},
         pool_size=POOL_SIZE,
         max_overflow=0,
         pool_timeout=POOL_WAIT,

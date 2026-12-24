@@ -39,6 +39,7 @@ def test_each_claim_run_has_its_own_saver_on_one_shared_pool(monkeypatch):
     assert first.conn is second.conn
     assert first.lock is not second.lock
     [made] = StandInPool.made
-    assert (made["max_size"], made["timeout"]) == (4, checkpoint.POOL_WAIT)
+    assert (made["max_size"], made["timeout"]) == (8, checkpoint.POOL_WAIT)
     assert made["kwargs"]["options"] == "-c search_path=undercover"
+    assert made["kwargs"]["prepare_threshold"] is None  # the transaction pooler
     checkpoint.pool.cache_clear()

@@ -14,14 +14,17 @@ def test_supabase_with_database_url(monkeypatch):
     engine = db.engine()
     assert engine.url.drivername == "postgresql+psycopg"
     assert isinstance(engine.pool, QueuePool)
-    assert engine.pool.size() == db.POOL_SIZE == 4
+    assert engine.pool.size() == db.POOL_SIZE == 8
 
 
 def test_our_schema_is_set_on_the_connection(monkeypatch):
     made = {}
     monkeypatch.setattr(db, "create_engine", lambda url, **kwargs: made.update(kwargs))
     db.engine_for.__wrapped__("postgresql+psycopg://u:p@h/postgres")
-    assert made["connect_args"] == {"options": "-c search_path=undercover"}
+    assert made["connect_args"] == {
+        "options": "-c search_path=undercover",
+        "prepare_threshold": None,
+    }
     assert made["max_overflow"] == 0
 
 

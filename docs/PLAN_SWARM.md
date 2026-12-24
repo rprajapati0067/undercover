@@ -239,6 +239,8 @@ This is where the team sees the measures, without reading traces.
 
 The brief's live checks, on the default model, after one `npm run seed`, with `npm run dev` running. The Playwright MCP server isn't connected in this session; if it's still missing I'll use a Playwright script, as before, and say so.
 
+- Note, 24 December: the first N=25 dispatch on the session pooler (port 5432) filled its 15 connections. The backend lost 4 mid-request and the checkpointer was refused, so the claim agents waited. We moved to the transaction pooler (port 6543): no prepared statements in either pool, and 8 connections each. The same N=25 dispatch then used at most 6 real connections with no database errors, but OpenRouter's 20-a-minute limit on new accounts held 15 claims in progress after 4 tries each
+
 - [ ] A dispatch at N=3 from the dashboard is stopped partway with `kill -9` on every process listening on port 8002 (`lsof -ti tcp:8002`), which stops `npm run dev`. After `npm run dev` again, a dispatch at N=25 carries on the claims left in progress as the same attempts (same threads, attempts unchanged) and works the rest with 25 at once, as their start times show
 - [ ] That run takes well under the sum of its claims' times. Claims worked from the start take about as long as at N=3, or I report where the time goes, keeping to 4 connections
 - [ ] Claims held for sign-off wait; a sign-off on the dashboard is paid within five seconds
