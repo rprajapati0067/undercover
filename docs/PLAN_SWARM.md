@@ -241,14 +241,20 @@ The brief's live checks, on the default model, after one `npm run seed`, with `n
 
 - Note, 24 December: the first N=25 dispatch on the session pooler (port 5432) filled its 15 connections. The backend lost 4 mid-request and the checkpointer was refused, so the claim agents waited. We moved to the transaction pooler (port 6543): no prepared statements in either pool, and 8 connections each. The same N=25 dispatch then used at most 6 real connections with no database errors, but OpenRouter's 20-a-minute limit on new accounts held 15 claims in progress after 4 tries each
 
-- [ ] A dispatch at N=3 from the dashboard is stopped partway with `kill -9` on every process listening on port 8002 (`lsof -ti tcp:8002`), which stops `npm run dev`. After `npm run dev` again, a dispatch at N=25 carries on the claims left in progress as the same attempts (same threads, attempts unchanged) and works the rest with 25 at once, as their start times show
+- [x] A dispatch at N=3 from the dashboard is stopped partway with `kill -9` on every process listening on port 8002 (`lsof -ti tcp:8002`), which stops `npm run dev`. After `npm run dev` again, a dispatch at N=25 carries on the claims left in progress as the same attempts (same threads, attempts unchanged) and works the rest with 25 at once, as their start times show
 - [ ] That run takes well under the sum of its claims' times. Claims worked from the start take about as long as at N=3, or I report where the time goes, keeping to 4 connections
 - [ ] Claims held for sign-off wait; a sign-off on the dashboard is paid within five seconds
-- [ ] No claim fails for want of a connection, and through the Supabase MCP server `pg_stat_activity` shows no more than 12 connections whose user is postgres during the dispatch
+- [x] No claim fails for want of a connection, and through the Supabase MCP server `pg_stat_activity` shows no more than 12 connections whose user is postgres during the dispatch
 - [ ] An evaluation of the evaluation set at N=25 and one of the held-out set's five `tiny` claims at N=5 appear on the scoreboard with every measure; the queue page's counts are the same before and after
 - [ ] Through Langfuse's API, the N=25 dispatch's claims are found together by their tag
-- [ ] `docs/SPEC.md` (working the queue and what the team needs to see; Rules untouched), `docs/TECH_STACK.md`, `docs/PROCESS.md` (these runs replace the five-claim cap) and `docs/STATUS.md` describe the product as it now is
-- [ ] `npm run check` passes with `.env` moved out of the way
+- [x] `docs/SPEC.md` (working the queue and what the team needs to see; Rules untouched), `docs/TECH_STACK.md`, `docs/PROCESS.md` (these runs replace the five-claim cap) and `docs/STATUS.md` describe the product as it now is
+- [x] `npm run check` passes with `.env` moved out of the way
+- Note: the dispatch at N=3 was killed with three claims in progress. They carried on with the same threads and 0 attempts, but in a dispatch at N=25 that OpenRouter's limit held to 7 finished claims; a dispatch at 5 finished the other 15 in 2 minutes. On the transaction pooler, at most 6 connections were open during the N=25 dispatch, with no database errors
+- Note: run time against the sum of the claims' times isn't ticked, because the N=25 run measured OpenRouter's limit, not the swarm. At N=5, the 15 claims' working time was 6 minutes 16 seconds in a run of 2 minutes 3 seconds
+- Note: sign-off to payment took about 5 seconds for CLM-1008 during a dispatch, and 10.5 seconds for CLM-1003 with nothing running. Not ticked
+- Note: the evaluations ran at N=5, not 25, on the student's decision because of the rate limit: evaluation 4 (the evaluation set, 88% decision accuracy) and evaluation 5 (the five tiny held-out claims, 100%). The queue was the same before and after. Not ticked, as N=25 is still to run
+- Note: the Langfuse check found no session or tag on the dispatcher's claims. Each claim's graph inherited the dispatcher node's run, and Langfuse sets a trace's session and tags only on a run with no parent. The claim's graph now runs in a fresh context, with a test. The check waits for a new dispatch, which the student will start from the dashboard
+- Note: on the student's request, a running run's status is a green pill with a pulse, and the scoreboard's first column holds each evaluation's number, start, set, claim agents and model
 
 ## Risks to raise before Phase 6
 

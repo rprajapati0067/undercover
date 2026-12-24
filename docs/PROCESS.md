@@ -10,6 +10,8 @@
 
 `npm run check` never reads `.env`: it needs no Supabase, Langfuse or OpenRouter, and runs on SQLite and stub models.
 
+A live trial runs on the real model with `npm run dev`: reseed with `npm run seed`, then start a dispatch or an evaluation from the dashboard with the number of claim agents to run at once. These runs replace the old five-claim cap. While OpenRouter limits the account to 20 requests a minute, keep to 3 to 5 claim agents at once.
+
 The pre-commit hook runs the format, lint, type and unit test checks on every commit.
 
 ## Planning
