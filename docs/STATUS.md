@@ -1,6 +1,6 @@
 # Status
 
-The harness (`docs/PLAN_HARNESS.md`) is built on top of the pilot's records and screens. Durable state (`docs/PLAN_DURABLE.md`) is built: Phases 1 to 5 are done, and Phase 6's live trial is done apart from one check: a signed-off claim was paid 12 to 15 seconds after the sign-off, not within five. The service has been made faster since, and needs checking on a new held claim. A swarm of claim agents (`docs/PLAN_SWARM.md`) is being built: Phases 1 to 4 are done: the default model with cost and time, the dispatcher in place of the queue agent, starting a dispatch from the dashboard, and evaluations on copies of labelled claims. The agent's instructions are in `backend/instructions/`, written from the policy wording and the claims manual.
+The harness (`docs/PLAN_HARNESS.md`) is built on top of the pilot's records and screens. Durable state (`docs/PLAN_DURABLE.md`) is built: Phases 1 to 5 are done, and Phase 6's live trial is done apart from one check: a signed-off claim was paid 12 to 15 seconds after the sign-off, not within five. The service has been made faster since, and needs checking on a new held claim. A swarm of claim agents (`docs/PLAN_SWARM.md`) is being built: Phases 1 to 5 are done: the default model with cost and time, the dispatcher in place of the queue agent, starting a dispatch from the dashboard, evaluations on copies of labelled claims, and the scoreboard. Phase 6, the live runs, is next. The agent's instructions are in `backend/instructions/`, written from the policy wording and the claims manual.
 
 ## Built
 

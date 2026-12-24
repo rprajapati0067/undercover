@@ -228,11 +228,12 @@ This lets the team measure the agent without touching the queue.
 
 This is where the team sees the measures, without reading traces.
 
-- [ ] A Scoreboard page in the navigation: a form for the set (evaluation or held-out), "Only the five tiny claims", and N from 1 to 25, starting at 3; then the evaluations, newest first, with every measure
-- [ ] Each evaluation opens to its claims: the handler's decision and payout beside the agent's, the misses marked, each claim linked to its page; a copy's page shows it's a copy, with no sign-off form
-- [ ] Vitest covers the form, the list, a miss and a copy's page
-- [ ] End-to-end: starting an evaluation reaches the stand-in service with N, the set and `tiny`; and the scoreboard shows an evaluation the test plays out through the API, with its measures
-- [ ] Screenshots in light and dark mode, wide and phone width, look right; `npm run check` passes with `.env` moved out of the way
+- [x] A Scoreboard page in the navigation: a form for the set (evaluation or held-out), "Only the five tiny claims", and N from 1 to 25, starting at 3; then the evaluations, newest first, with every measure
+- [x] Each evaluation opens to its claims: the handler's decision and payout beside the agent's, the misses marked, each claim linked to its page; a copy's page shows it's a copy, with no sign-off form
+- [x] Vitest covers the form, the list, a miss and a copy's page
+- [x] End-to-end: starting an evaluation reaches the stand-in service with N, the set and `tiny`; and the scoreboard shows an evaluation the test plays out through the API, with its measures
+- [x] Screenshots in light and dark mode, wide and phone width, look right; `npm run check` passes with `.env` moved out of the way
+- Note: the scoreboard's dashboard tests are in `dashboard/src/Scoreboard.test.tsx`, because ESLint caps a file at 500 lines. The measures have cards of their own, so a long figure such as $6,250.00 fits
 
 ### Phase 6: the live runs and the documents
 

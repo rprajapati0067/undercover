@@ -15,6 +15,8 @@ export interface Outcome {
   thread_id: string | null;
   error: string | null;
   paid: boolean;
+  copy_of: string | null;
+  evaluation_id: number | null;
 }
 
 export interface ClaimSummary extends Outcome {
@@ -101,6 +103,53 @@ export interface Run {
   seconds: number;
   work_seconds: number;
 }
+
+export interface Measures {
+  decision_accuracy: number;
+  accuracy: number;
+  cost_of_mistakes: number;
+  straight_through: number;
+  cost_per_claim: number;
+  seconds_per_claim: number;
+  seconds: number;
+}
+
+export interface ScoredClaim {
+  claim_id: string;
+  copy_of: string;
+  status: ClaimStatus;
+  decision: Outcome["decision"];
+  payout: number | null;
+  reason: string | null;
+  handler_decision: "approve" | "decline" | "refer";
+  handler_payout: number;
+  right: boolean;
+  mistake_cost: number;
+  cost: number;
+  seconds: number;
+}
+
+type RunFields = Omit<
+  Run,
+  "claims" | "summary" | "cost" | "seconds" | "work_seconds"
+>;
+
+export interface EvaluationRow extends RunFields {
+  claims: number;
+  measures: Measures;
+}
+
+export interface Evaluation extends RunFields {
+  claims: ScoredClaim[];
+  measures: Measures;
+}
+
+export const setLabels = {
+  evaluation: "Evaluation set",
+  held_out: "Held-out set",
+} as const;
+
+export const percent = (share: number) => `${String(Math.round(share * 100))}%`;
 
 export interface Instructions {
   claim: string;

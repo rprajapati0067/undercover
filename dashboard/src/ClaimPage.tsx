@@ -96,7 +96,7 @@ function Decision({
       <p>{claim.reason}</p>
       <p className="muted">Policy section: {claim.section}</p>
       {claim.decision === "approve" && <Payment claim={claim} />}
-      {claim.status === "awaiting_signoff" && (
+      {claim.status === "awaiting_signoff" && claim.evaluation_id === null && (
         <SignOff claimId={claim.claim_id} onDone={onSignedOff} />
       )}
     </>
@@ -152,7 +152,13 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
   return (
     <div className="claim">
       <p>
-        <a href="#/">Back to the queue</a>
+        {claim.data.evaluation_id === null ? (
+          <a href="#/">Back to the queue</a>
+        ) : (
+          <a href={`#/scoreboard/${String(claim.data.evaluation_id)}`}>
+            Back to evaluation {claim.data.evaluation_id}
+          </a>
+        )}
       </p>
       <h1>
         <span className="mono">{claimId}</span>{" "}
@@ -160,6 +166,13 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
           {claimStatusLabels[claim.data.status]}
         </span>
       </h1>
+      {claim.data.copy_of && (
+        <p className="muted">
+          A copy of <span className="mono">{claim.data.copy_of}</span> for
+          evaluation {claim.data.evaluation_id}. Nobody signs off a copy; a
+          payout held for sign-off counts as finished.
+        </p>
+      )}
       <div className="columns">
         <div>
           <section className="panel" aria-labelledby="decision-heading">

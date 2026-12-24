@@ -170,7 +170,8 @@ tbody tr:nth-child(odd) {
   background: var(--sea-mist);
 }
 
-.status-decided {
+.status-decided,
+.right {
   background: var(--sea-green);
 }
 
@@ -191,7 +192,8 @@ tbody tr:nth-child(odd) {
 }
 
 .status-handler,
-.step-error {
+.step-error,
+.miss {
   background: var(--raspberry);
   color: #ffffff;
 }
@@ -332,4 +334,14 @@ details {
 a.mono,
 td.mono {
   white-space: nowrap;
+}
+
+.measures {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  margin-bottom: 1.25rem;
+}
+
+.measures .count {
+  font-size: 1.4rem;
+  overflow-wrap: anywhere;
 }

@@ -28,6 +28,8 @@ const outcome = {
   thread_id: null,
   error: null,
   paid: false,
+  copy_of: null,
+  evaluation_id: null,
 };
 
 function summary(
@@ -422,4 +424,22 @@ it("follows the links between pages", async () => {
   window.location.hash = "#/instructions";
   window.dispatchEvent(new HashChangeEvent("hashchange"));
   expect(await screen.findByText("Work the claim.")).toBeDefined();
+});
+
+it("shows an evaluation's copy with no sign-off", async () => {
+  responses["/api/claims/CLM-1003-E7"] = detail("awaiting_signoff", {
+    claim_id: "CLM-1003-E7",
+    decision: "approve",
+    payout: 1500,
+    copy_of: "CLM-1003",
+    evaluation_id: 7,
+  });
+  responses["/api/claims/CLM-1003-E7/steps"] = [];
+  window.location.hash = "#/claims/CLM-1003-E7";
+  render(<App />);
+  expect(await screen.findByText(/A copy of/)).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Sign off payment" })).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Back to evaluation 7" }),
+  ).toBeDefined();
 });

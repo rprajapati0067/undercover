@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { ClaimPage } from "./ClaimPage";
+import { EvaluationPage } from "./EvaluationPage";
 import { InstructionsPage } from "./InstructionsPage";
 import { QueuePage } from "./QueuePage";
+import { ScoreboardPage } from "./ScoreboardPage";
 import "./styles.css";
 
 function useHash() {
@@ -21,8 +23,22 @@ function useHash() {
 function Page({ hash }: Readonly<{ hash: string }>) {
   const claim = /^#\/claims\/([\w-]+)$/.exec(hash);
   if (claim) return <ClaimPage claimId={claim[1]} />;
+  const evaluation = /^#\/scoreboard\/(\d+)$/.exec(hash);
+  if (evaluation) return <EvaluationPage runId={evaluation[1]} />;
+  if (hash === "#/scoreboard") return <ScoreboardPage />;
   if (hash === "#/instructions") return <InstructionsPage />;
   return <QueuePage />;
+}
+
+const PAGES = [
+  ["#/", "Queue"],
+  ["#/scoreboard", "Scoreboard"],
+  ["#/instructions", "Instructions"],
+] as const;
+
+function current(hash: string) {
+  if (hash.startsWith("#/scoreboard")) return "#/scoreboard";
+  return hash === "#/instructions" ? "#/instructions" : "#/";
 }
 
 export function App() {
@@ -34,18 +50,15 @@ export function App() {
           UnderCover <span className="tagline">claims desk</span>
         </a>
         <nav aria-label="Main">
-          <a
-            href="#/"
-            aria-current={hash === "#/instructions" ? undefined : "page"}
-          >
-            Queue
-          </a>
-          <a
-            href="#/instructions"
-            aria-current={hash === "#/instructions" ? "page" : undefined}
-          >
-            Instructions
-          </a>
+          {PAGES.map(([href, name]) => (
+            <a
+              key={href}
+              href={href}
+              aria-current={current(hash) === href ? "page" : undefined}
+            >
+              {name}
+            </a>
+          ))}
         </nav>
       </header>
       <main>
