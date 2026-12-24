@@ -1,15 +1,13 @@
 """Claims: the queue, each claim's lifecycle and its steps."""
 
 import json
-import logging
-import os
 from typing import Annotated, Any, Literal
 
-import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import Connection, RowMapping, insert, select, update
 
+from backend import agent_service
 from backend.db import (
     claims,
     get_db,
@@ -25,8 +23,6 @@ from backend.payout import Payout, PayoutRequest, work_out_payout
 router = APIRouter(prefix="/api/claims")
 Db = Annotated[Connection, Depends(get_db)]
 MAX_ATTEMPTS = 2
-AGENT_URL = "http://127.0.0.1:8002"
-logger = logging.getLogger(__name__)
 
 
 class StartClaim(BaseModel):
@@ -247,15 +243,6 @@ def pay_claim(claim_id: str, body: Payment, db: Db) -> dict[str, Any]:
     return summary(find(db, claim_id))
 
 
-def notify_agent(claim_id: str) -> None:
-    """Ask the agent's service to pick a signed-off claim back up."""
-    url = os.getenv("UNDERCOVER_AGENT", AGENT_URL)
-    try:
-        httpx.post(f"{url}/api/claims/{claim_id}/resume", timeout=5)
-    except httpx.HTTPError as error:  # the sign-off stands; the next run picks it up
-        logger.warning("Could not reach the agent for %s: %s", claim_id, error)
-
-
 @router.post("/{claim_id}/signoff", operation_id="sign_off")
 def sign_off(
     claim_id: str, body: SignOff, db: Db, background: BackgroundTasks
@@ -274,7 +261,7 @@ def sign_off(
         signed_off_at=now(),
     )
     db.commit()  # saved before the agent hears of it
-    background.add_task(notify_agent, claim_id)
+    background.add_task(agent_service.resume, claim_id)
     return summary(find(db, claim_id))
 
 

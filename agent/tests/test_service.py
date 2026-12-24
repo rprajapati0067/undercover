@@ -1,3 +1,4 @@
+import httpx
 from fastapi.testclient import TestClient
 
 from agent import dispatcher, main, service
@@ -49,3 +50,62 @@ def test_a_claim_is_marked_as_resuming_while_the_service_carries_it_on(monkeypat
     service.carry_on_traced("CLM-1003")
     assert seen == [{"CLM-1003"}]
     assert dispatcher.resuming == set()
+
+
+def test_a_dispatch_is_started_with_n_and_the_model(agent_backend, monkeypatch):
+    worked = []
+
+    def stand_in(run_id, n):
+        worked.append((run_id, n))
+        agent_backend.post(f"/api/runs/{run_id}/finish")
+        return [f"run {run_id} worked"]
+
+    monkeypatch.setattr(service, "dispatch", stand_in)
+    with TestClient(service.app) as agent:
+        response = agent.post("/api/dispatches", json={"concurrency": 5})
+        assert (response.status_code, response.json()) == (202, {"status": "accepted"})
+        assert (
+            agent.post("/api/dispatches", json={"concurrency": 26}).status_code == 422
+        )
+    run = agent_backend.get("/api/runs/current").json()
+    assert worked == [(run["run_id"], 5)]
+    assert (run["kind"], run["concurrency"], run["status"]) == (
+        "dispatch",
+        5,
+        "finished",
+    )
+    assert (run["model"], run["reasoning_effort"]) == ("openai/gpt-6-luna", "low")
+    assert not service.busy.locked()
+
+
+def test_a_second_start_is_refused_while_a_run_is_going(agent_backend):
+    with TestClient(service.app) as agent:
+        service.busy.acquire()
+        try:
+            response = agent.post("/api/dispatches", json={"concurrency": 3})
+        finally:
+            service.busy.release()
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A dispatch or evaluation is already running"
+
+
+def test_starting_the_service_marks_a_run_left_running_as_stopped(agent_backend):
+    create_run(agent_backend)
+    with TestClient(service.app):
+        pass
+    assert agent_backend.get("/api/runs/current").json()["status"] == "stopped"
+
+
+def test_the_service_waits_for_the_backend_to_start(monkeypatch):
+    answers = [httpx.ConnectError("not yet"), httpx.ConnectError("not yet"), {}]
+
+    def call(method, path):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(service, "call", call)
+    monkeypatch.setattr(service.time, "sleep", lambda seconds: None)
+    service.stop_runs()
+    assert answers == []

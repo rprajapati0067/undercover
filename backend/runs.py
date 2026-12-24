@@ -7,11 +7,11 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, func, insert, select, update
 
+from backend.agent_service import MAX_AGENTS
 from backend.claims import Db
 from backend.db import claims, instant, run_claims, runs, usage
 
 router = APIRouter(prefix="/api/runs")
-MAX_AGENTS = 25
 
 
 class NewRun(BaseModel):

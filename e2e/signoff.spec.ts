@@ -6,10 +6,8 @@ test("a sign-off on the dashboard reaches the agent's service", async ({
   page,
   request,
 }) => {
-  const run = await request.post("/api/runs", { data: { cap: 0 } });
-  const { run_id } = (await run.json()) as { run_id: number };
   await request.post("/api/claims/CLM-1003/start", {
-    data: { run_id, thread_id: "CLM-1003-e2e" },
+    data: { run_id: null, thread_id: "CLM-1003-e2e" },
   });
   await request.post("/api/claims/CLM-1003/decision", {
     data: {

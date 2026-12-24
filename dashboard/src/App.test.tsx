@@ -11,6 +11,7 @@ import {
   type ClaimDetail,
   type ClaimSummary,
   type Run,
+  type RunClaim,
   type Step,
 } from "./api";
 import { App } from "./App";
@@ -61,20 +62,57 @@ const claims: ClaimSummary[] = [
   summary("CLM-1005", "handler", { decision: null }),
 ];
 
+function runClaim(
+  claim_id: string,
+  status: RunClaim["status"],
+  extra: Partial<RunClaim> = {},
+): RunClaim {
+  return {
+    claim_id,
+    status,
+    decision: null,
+    payout: null,
+    paid: false,
+    attempts: 0,
+    cost: 0,
+    seconds: 0,
+    ...extra,
+  };
+}
+
 const run: Run = {
   run_id: 3,
-  cap: 5,
+  kind: "dispatch",
+  concurrency: 5,
   status: "running",
-  summary: "Two approved, one left for a handler.",
-  todos: [
-    { claim_id: "CLM-1001", title: "Work CLM-1001", status: "done" },
-    { claim_id: "CLM-1002", title: "Work CLM-1002", status: "in_progress" },
-    { claim_id: "CLM-1004", title: "Work CLM-1004", status: "todo" },
-    { claim_id: "CLM-1005", title: "Work CLM-1005", status: "handler" },
-  ],
-  claims_started: ["CLM-1001", "CLM-1002", "CLM-1005"],
-  started_at: "2026-12-21 10:00:00",
+  set_name: null,
+  tiny: false,
+  model: "openai/gpt-6-luna",
+  reasoning_effort: "low",
+  started_at: "2026-12-24T10:00:00+00:00",
   finished_at: null,
+  claims: [
+    runClaim("CLM-1001", "decided", {
+      decision: "approve",
+      payout: 420,
+      paid: true,
+      cost: 0.0123,
+      seconds: 42,
+    }),
+    runClaim("CLM-1002", "in_progress", { cost: 0.004, seconds: 75 }),
+    runClaim("CLM-1005", "handler"),
+  ],
+  summary: {
+    approved: 2,
+    declined: 1,
+    referred: 0,
+    awaiting_signoff: [{ claim_id: "CLM-1003", payout: 1500 }],
+    handler: ["CLM-1005"],
+    in_progress: ["CLM-1002"],
+  },
+  cost: 0.0163,
+  seconds: 130,
+  work_seconds: 117,
 };
 
 function detail(
@@ -131,18 +169,28 @@ const steps: Step[] = [
 ];
 
 let responses: Record<string, unknown>;
+let posted: { path: string; body: unknown }[];
+let postAnswer: { status: number; detail?: string };
 const fetchMock = vi.fn((path: string, init?: RequestInit) => {
-  if (init?.method === "POST") return Promise.resolve(new Response("{}"));
+  if (init?.method === "POST") {
+    posted.push({ path, body: JSON.parse(init.body as string) });
+    const { status, detail } = postAnswer;
+    return Promise.resolve(
+      new Response(JSON.stringify({ detail }), { status }),
+    );
+  }
   if (!(path in responses))
     return Promise.resolve(new Response("{}", { status: 404 }));
   return Promise.resolve(new Response(JSON.stringify(responses[path])));
 });
 
 beforeEach(() => {
+  posted = [];
+  postAnswer = { status: 202 };
   responses = {
     "/api/claims": claims,
     "/api/runs/current": run,
-    "/api/instructions": { queue: "Plan the queue.", claim: "Work the claim." },
+    "/api/instructions": { claim: "Work the claim." },
     "/api/claims/CLM-1003": detail("awaiting_signoff", {
       decision: "approve",
       payout: 1500,
@@ -177,10 +225,10 @@ it("shows the queue with every status", async () => {
   expect(within(table).getByText("$1,500.00")).toBeDefined();
 });
 
-it("lists the claims in the current run with their outcomes", async () => {
+it("lists the claims in the current dispatch with their outcomes", async () => {
   render(<App />);
   const table = await screen.findByRole("table", {
-    name: "Claims in this run",
+    name: "Claims in this dispatch",
   });
   const rows = within(table)
     .getAllByRole("row")
@@ -191,10 +239,14 @@ it("lists the claims in the current run with their outcomes", async () => {
         .map((cell) => cell.textContent),
     );
   expect(rows).toEqual([
-    ["CLM-1001", "Approved", "$420.00", "Paid"],
-    ["CLM-1002", "-", "-", "In progress"],
-    ["CLM-1005", "-", "-", "Left for a handler"],
+    ["CLM-1001", "Approved", "$420.00", "Paid", "$0.0123", "42s"],
+    ["CLM-1002", "-", "-", "In progress", "$0.004", "1m 15s"],
+    ["CLM-1005", "-", "-", "Left for a handler", "$0.00", "0s"],
   ]);
+  expect(screen.getByText(/2 of 3 finished/)).toBeDefined();
+  expect(screen.getByText("$0.0163")).toBeDefined();
+  expect(screen.getByText("2m 10s")).toBeDefined();
+  expect(screen.queryByLabelText("Dispatch summary")).toBeNull();
 });
 
 it("counts the claims in each status", async () => {
@@ -213,22 +265,51 @@ it("counts the claims in each status", async () => {
   ]);
 });
 
-it("shows the run's to-do list and summary", async () => {
+it("shows the summary of a finished dispatch", async () => {
+  responses["/api/runs/current"] = { ...run, status: "finished" };
   render(<App />);
-  const list = await screen.findByRole("list", { name: "To-do list" });
-  for (const status of ["Done", "In progress", "To do", "Left for a handler"]) {
-    expect(within(list).getByText(status)).toBeDefined();
-  }
-  expect(screen.getByText(/2 of 4 finished/)).toBeDefined();
-  expect(
-    screen.getByText("Two approved, one left for a handler."),
-  ).toBeDefined();
+  const summary = await screen.findByLabelText("Dispatch summary");
+  expect(summary.textContent).toContain(
+    "2 approved, 1 declined and 0 referred.",
+  );
+  expect(summary.textContent).toContain(
+    "Waiting for sign-off: CLM-1003 $1,500.00",
+  );
+  expect(summary.textContent).toContain("Left for a handler: CLM-1005");
+  expect(summary.textContent).toContain("Still in progress: CLM-1002");
 });
 
-it("shows that there is no run yet", async () => {
+it("shows that there is no dispatch yet", async () => {
   responses["/api/runs/current"] = null;
   render(<App />);
-  expect(await screen.findByText(/No run yet/)).toBeDefined();
+  expect(await screen.findByText("No dispatch yet.")).toBeDefined();
+});
+
+it("starts a dispatch with the number of claim agents chosen", async () => {
+  render(<App />);
+  const agents = await screen.findByLabelText("Claim agents at once");
+  expect((agents as HTMLInputElement).value).toBe("3");
+  fireEvent.change(agents, { target: { value: "25" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start dispatch" }));
+  expect(await screen.findByText("Started.")).toBeDefined();
+  expect(posted).toEqual([
+    { path: "/api/dispatches", body: { concurrency: 25 } },
+  ]);
+});
+
+it("says why a dispatch could not start", async () => {
+  for (const detail of [
+    "A dispatch or evaluation is already running",
+    "The agent's service is not running",
+  ]) {
+    postAnswer = { status: detail.startsWith("A") ? 409 : 503, detail };
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Start dispatch" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(detail);
+    cleanup();
+  }
 });
 
 it("shows when the backend is down", async () => {
@@ -330,8 +411,7 @@ it("shows an unknown claim", async () => {
 it("shows the instructions, read only", async () => {
   window.location.hash = "#/instructions";
   render(<App />);
-  expect(await screen.findByText("Plan the queue.")).toBeDefined();
-  expect(screen.getByText("Work the claim.")).toBeDefined();
+  expect(await screen.findByText("Work the claim.")).toBeDefined();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });
@@ -341,5 +421,5 @@ it("follows the links between pages", async () => {
   await screen.findByRole("table", { name: "Claims queue" });
   window.location.hash = "#/instructions";
   window.dispatchEvent(new HashChangeEvent("hashchange"));
-  expect(await screen.findByText("Plan the queue.")).toBeDefined();
+  expect(await screen.findByText("Work the claim.")).toBeDefined();
 });

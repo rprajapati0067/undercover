@@ -1,8 +1,6 @@
 export type ClaimStatus =
   "waiting" | "in_progress" | "awaiting_signoff" | "decided" | "handler";
 
-export type TodoStatus = "todo" | "in_progress" | "done" | "handler";
-
 export interface Outcome {
   claim_id: string;
   status: ClaimStatus;
@@ -66,25 +64,45 @@ export interface Step {
   created_at: string;
 }
 
-export interface Todo {
+export interface RunClaim {
   claim_id: string;
-  title: string;
-  status: TodoStatus;
+  status: ClaimStatus;
+  decision: Outcome["decision"];
+  payout: number | null;
+  paid: boolean;
+  attempts: number;
+  cost: number;
+  seconds: number;
+}
+
+export interface RunSummary {
+  approved: number;
+  declined: number;
+  referred: number;
+  awaiting_signoff: { claim_id: string; payout: number }[];
+  handler: string[];
+  in_progress: string[];
 }
 
 export interface Run {
   run_id: number;
-  cap: number;
+  kind: "dispatch" | "evaluation";
+  concurrency: number;
   status: "running" | "finished" | "stopped";
-  summary: string | null;
-  todos: Todo[];
-  claims_started: string[];
+  set_name: "evaluation" | "held_out" | null;
+  tiny: boolean;
+  model: string;
+  reasoning_effort: string;
   started_at: string;
   finished_at: string | null;
+  claims: RunClaim[];
+  summary: RunSummary;
+  cost: number;
+  seconds: number;
+  work_seconds: number;
 }
 
 export interface Instructions {
-  queue: string;
   claim: string;
 }
 
@@ -106,8 +124,14 @@ export async function postJson(path: string, body: object): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!response.ok)
-    throw new Error(`${path} returned ${String(response.status)}`);
+  if (!response.ok) {
+    const answer = (await response.json()) as { detail?: unknown };
+    throw new Error(
+      typeof answer.detail === "string"
+        ? answer.detail
+        : `${path} returned ${String(response.status)}`,
+    );
+  }
 }
 
 export const when = (iso: string) =>
@@ -127,12 +151,27 @@ export const claimStatusLabels: Record<ClaimStatus, string> = {
   handler: "Left for a handler",
 };
 
-export const todoStatusLabels: Record<TodoStatus, string> = {
-  todo: "To do",
-  in_progress: "In progress",
-  done: "Done",
-  handler: "Left for a handler",
+export const modelCost = (amount: number) =>
+  amount.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });
+
+export const duration = (seconds: number) => {
+  const whole = Math.round(seconds);
+  const minutes = Math.floor(whole / 60);
+  return minutes
+    ? `${String(minutes)}m ${String(whole % 60)}s`
+    : `${String(whole)}s`;
 };
+
+export const decisionLabels = {
+  approve: "Approved",
+  decline: "Declined",
+  refer: "Referred",
+} as const;
 
 export const label = (text: string) => {
   const words = text.replaceAll("_", " ");

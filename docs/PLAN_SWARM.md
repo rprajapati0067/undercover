@@ -198,14 +198,16 @@ The heart of the brief: code instead of a model chooses the claims, and N claim 
 
 This makes dispatches usable by handlers, through the service, as in the cloud later.
 
-- [ ] The service's `POST /api/dispatches` answers 202 and works the dispatch in the background; tests on stand-ins: a second start while one runs gets 409, the run is created through the backend with N, the model and the effort, and is finished at the end
-- [ ] Test: when the service starts, a run left running is marked stopped
-- [ ] `backend/agent_service.py`: test that the backend's `POST /api/dispatches` passes N to the service, passes a 409 through, and answers 503 when the service isn't running; the sign-off's call moves here and its tests still pass
-- [ ] The queue page has "Claim agents at once" (1 to 25, starting at 3) and "Start dispatch", with the refusal or "The agent's service is not running" shown; Vitest covers both
-- [ ] The run panel shows the dispatch's claims and where each stands, and when finished the summary, model cost and time; no to-do list. The instructions page shows the claim agent's instructions only. Vitest covers these
-- [ ] End-to-end: starting a dispatch on the dashboard reaches the stand-in service with the N chosen (the stand-in records it)
-- [ ] End-to-end: a dispatch played out through the API shows its claims and summary in the run panel, replacing the to-do test
-- [ ] Screenshots in light and dark mode, wide and phone width, look right; `npm run check` passes
+- [x] The service's `POST /api/dispatches` answers 202 and works the dispatch in the background; tests on stand-ins: a second start while one runs gets 409, the run is created through the backend with N, the model and the effort, and is finished at the end
+- [x] Test: when the service starts, a run left running is marked stopped
+- [x] `backend/agent_service.py`: test that the backend's `POST /api/dispatches` passes N to the service, passes a 409 through, and answers 503 when the service isn't running; the sign-off's call moves here and its tests still pass
+- [x] The queue page has "Claim agents at once" (1 to 25, starting at 3) and "Start dispatch", with the refusal or "The agent's service is not running" shown; Vitest covers both
+- [x] The run panel shows the dispatch's claims and where each stands, and when finished the summary, model cost and time; no to-do list. The instructions page shows the claim agent's instructions only. Vitest covers these
+- [x] End-to-end: starting a dispatch on the dashboard reaches the stand-in service with the N chosen (the stand-in records it)
+- [x] End-to-end: a dispatch played out through the API shows its claims and summary in the run panel, replacing the to-do test
+- [x] Screenshots in light and dark mode, wide and phone width, look right; `npm run check` passes
+- Note: the start form is a component of its own (`dashboard/src/StartForm.tsx`), which the scoreboard reuses. On a phone, the dispatch's table scrolls sideways inside its panel. Screenshots were taken on a scratch SQLite backend with a dispatch played out through the API, since `npm run dev` was stopped
+- Note: the sign-off's end-to-end test starts its claim with no run, as only one run can be going at a time
 
 ### Phase 4: evaluations
 

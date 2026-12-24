@@ -170,13 +170,11 @@ tbody tr:nth-child(odd) {
   background: var(--sea-mist);
 }
 
-.status-decided,
-.todo-done {
+.status-decided {
   background: var(--sea-green);
 }
 
 .status-in_progress,
-.todo-in_progress,
 .step-read {
   background: var(--marigold);
 }
@@ -187,20 +185,19 @@ tbody tr:nth-child(odd) {
 }
 
 .status-waiting,
-.todo-todo,
 .step-tool {
   background: var(--cerulean);
   color: #ffffff;
 }
 
 .status-handler,
-.todo-handler,
 .step-error {
   background: var(--raspberry);
   color: #ffffff;
 }
 
-.run-claims {
+.table-scroll {
+  overflow-x: auto;
   margin-bottom: 1rem;
 }
 
@@ -240,14 +237,12 @@ tbody tr:nth-child(odd) {
   line-height: 1;
 }
 
-.todos,
 .steps {
   list-style: none;
   padding: 0;
   margin: 0;
 }
 
-.todos li,
 .steps li {
   display: flex;
   gap: 0.6rem;
@@ -264,7 +259,10 @@ tbody tr:nth-child(odd) {
   font-family: "Instrument Serif", serif;
   font-size: 1.15rem;
   margin: 1rem 0 0;
-  white-space: pre-line;
+}
+
+.summary p {
+  margin: 0.25rem 0;
 }
 
 .decision {
@@ -272,7 +270,8 @@ tbody tr:nth-child(odd) {
   font-weight: 700;
 }
 
-.signoff {
+.signoff,
+.start {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
@@ -295,9 +294,29 @@ button:disabled {
   cursor: not-allowed;
 }
 
-select {
+select,
+input {
   font: inherit;
   padding: 0.3rem;
+}
+
+.start {
+  margin-bottom: 1rem;
+}
+
+.start p {
+  margin: 0;
+  flex-basis: 100%;
+}
+
+.field {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.field input[type="number"] {
+  width: 4.5rem;
 }
 
 pre {

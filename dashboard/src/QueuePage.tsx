@@ -1,105 +1,155 @@
+import { useState } from "react";
 import {
   claimStatusLabels,
+  decisionLabels,
+  duration,
   label,
+  modelCost,
   money,
-  todoStatusLabels,
   type ClaimStatus,
   type ClaimSummary,
   type Run,
+  type RunClaim,
+  type RunSummary,
 } from "./api";
+import { AgentsInput, StartForm } from "./StartForm";
 import { usePoll } from "./usePoll";
 
-const decisionLabels = {
-  approve: "Approved",
-  decline: "Declined",
-  refer: "Referred",
-} as const;
-
-function RunClaims({
-  run,
-  claims,
-}: Readonly<{ run: Run; claims: ClaimSummary[] }>) {
-  const worked = run.claims_started.flatMap((id) =>
-    claims.filter((c) => c.claim_id === id),
-  );
-  if (worked.length === 0) return null;
+function DispatchForm({ done }: Readonly<{ done: () => void }>) {
+  const [agents, setAgents] = useState(3);
   return (
-    <table aria-label="Claims in this run" className="run-claims">
-      <thead>
-        <tr>
-          <th scope="col">Claim</th>
-          <th scope="col">Decision</th>
-          <th scope="col">Payout</th>
-          <th scope="col">Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {worked.map((claim) => (
-          <tr key={claim.claim_id}>
-            <td>
-              <a className="mono" href={`#/claims/${claim.claim_id}`}>
-                {claim.claim_id}
-              </a>
-            </td>
-            <td>{claim.decision ? decisionLabels[claim.decision] : "-"}</td>
-            <td className="mono">
-              {claim.decision === "approve" && claim.payout !== null
-                ? money(claim.payout)
-                : "-"}
-            </td>
-            <td>
-              <span className={`pill status-${claim.status}`}>
-                {claim.paid ? "Paid" : claimStatusLabels[claim.status]}
-              </span>
-            </td>
+    <StartForm
+      name="Start a dispatch"
+      path="/api/dispatches"
+      button="Start dispatch"
+      body={{ concurrency: agents }}
+      done={done}
+    >
+      <AgentsInput value={agents} onChange={setAgents} />
+    </StartForm>
+  );
+}
+
+const FINISHED: ClaimStatus[] = ["decided", "awaiting_signoff", "handler"];
+
+function RunClaims({ claims }: Readonly<{ claims: RunClaim[] }>) {
+  if (claims.length === 0) return null;
+  return (
+    <div className="table-scroll">
+      <table aria-label="Claims in this dispatch" className="run-claims">
+        <thead>
+          <tr>
+            <th scope="col">Claim</th>
+            <th scope="col">Decision</th>
+            <th scope="col">Payout</th>
+            <th scope="col">Status</th>
+            <th scope="col">Cost</th>
+            <th scope="col">Time</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {claims.map((claim) => (
+            <tr key={claim.claim_id}>
+              <td>
+                <a className="mono" href={`#/claims/${claim.claim_id}`}>
+                  {claim.claim_id}
+                </a>
+              </td>
+              <td>{claim.decision ? decisionLabels[claim.decision] : "-"}</td>
+              <td className="mono">
+                {claim.decision === "approve" && claim.payout !== null
+                  ? money(claim.payout)
+                  : "-"}
+              </td>
+              <td>
+                <span className={`pill status-${claim.status}`}>
+                  {claim.paid ? "Paid" : claimStatusLabels[claim.status]}
+                </span>
+              </td>
+              <td className="mono">{modelCost(claim.cost)}</td>
+              <td className="mono">{duration(claim.seconds)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ClaimList({
+  title,
+  claimIds,
+}: Readonly<{ title: string; claimIds: string[] }>) {
+  if (claimIds.length === 0) return null;
+  return (
+    <p>
+      {title}:{" "}
+      {claimIds.map((claimId, index) => (
+        <span key={claimId}>
+          {index > 0 && ", "}
+          <a className="mono" href={`#/claims/${claimId}`}>
+            {claimId}
+          </a>
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function Summary({ summary }: Readonly<{ summary: RunSummary }>) {
+  return (
+    <div className="summary" aria-label="Dispatch summary">
+      <p>
+        {summary.approved} approved, {summary.declined} declined and{" "}
+        {summary.referred} referred.
+      </p>
+      {summary.awaiting_signoff.length > 0 && (
+        <p>
+          Waiting for sign-off:{" "}
+          {summary.awaiting_signoff.map((held, index) => (
+            <span key={held.claim_id}>
+              {index > 0 && ", "}
+              <a className="mono" href={`#/claims/${held.claim_id}`}>
+                {held.claim_id}
+              </a>{" "}
+              <span className="mono">{money(held.payout)}</span>
+            </span>
+          ))}
+        </p>
+      )}
+      <ClaimList title="Left for a handler" claimIds={summary.handler} />
+      <ClaimList title="Still in progress" claimIds={summary.in_progress} />
+    </div>
   );
 }
 
 function RunPanel({
   run,
-  claims,
-}: Readonly<{ run: Run | null | undefined; claims: ClaimSummary[] }>) {
-  if (!run) {
-    return (
-      <section className="panel" aria-labelledby="run-heading">
-        <h2 id="run-heading">Current run</h2>
-        <p className="muted">No run yet. Start one with uv run -m agent.</p>
-      </section>
-    );
-  }
-  const done = run.todos.filter(
-    (t) => t.status === "done" || t.status === "handler",
-  );
+  refresh,
+}: Readonly<{ run: Run | null | undefined; refresh: () => void }>) {
+  const finished = run?.claims.filter((c) => FINISHED.includes(c.status));
   return (
     <section className="panel" aria-labelledby="run-heading">
-      <h2 id="run-heading">Current run</h2>
-      <p className="muted">
-        Run <span className="mono">{run.run_id}</span> · {label(run.status)} ·{" "}
-        {run.cap ? `capped at ${String(run.cap)} claims` : "whole queue"} ·{" "}
-        {done.length} of {run.todos.length} finished
-      </p>
-      <RunClaims run={run} claims={claims} />
-      <ul className="todos" aria-label="To-do list">
-        {run.todos.map((todo) => (
-          <li key={todo.claim_id}>
-            <span className={`pill todo-${todo.status}`}>
-              {todoStatusLabels[todo.status]}
-            </span>
-            <a className="mono" href={`#/claims/${todo.claim_id}`}>
-              {todo.claim_id}
-            </a>
-            <span>{todo.title}</span>
-          </li>
-        ))}
-      </ul>
-      {run.summary && (
-        <blockquote className="summary" aria-label="Run summary">
-          {run.summary}
-        </blockquote>
+      <h2 id="run-heading">Current dispatch</h2>
+      <DispatchForm done={refresh} />
+      {run ? (
+        <>
+          <p className="muted">
+            Dispatch <span className="mono">{run.run_id}</span> ·{" "}
+            {label(run.status)} · {run.concurrency} at once · {finished?.length}{" "}
+            of {run.claims.length} finished
+          </p>
+          <p className="muted">
+            Model cost <span className="mono">{modelCost(run.cost)}</span> · run
+            time <span className="mono">{duration(run.seconds)}</span> ·
+            claims&apos; working time{" "}
+            <span className="mono">{duration(run.work_seconds)}</span>
+          </p>
+          <RunClaims claims={run.claims} />
+          {run.status !== "running" && <Summary summary={run.summary} />}
+        </>
+      ) : (
+        <p className="muted">No dispatch yet.</p>
       )}
     </section>
   );
@@ -154,7 +204,7 @@ export function QueuePage() {
         )}
         {claims.data && <StatusCards claims={claims.data} />}
       </section>
-      <RunPanel run={run.data} claims={claims.data ?? []} />
+      <RunPanel run={run.data} refresh={run.refresh} />
       <section className="panel">
         <table aria-label="Claims queue">
           <thead>
