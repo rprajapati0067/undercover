@@ -26,6 +26,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, RetryPolicy, interrupt
 from pydantic import SecretStr, ValidationError
 
+from agent import check
 from agent.backend_api import BackendError, call
 from agent.checkpoint import checkpointer
 from agent.tracing import thread_config
@@ -54,6 +55,15 @@ def model(config: dict[str, Any]) -> ChatOpenAI:
         timeout=MODEL_TIMEOUT,
         max_retries=0,
     )
+
+
+def check_model() -> ChatOpenAI:
+    """The security check's model: GPT-6 Luna with no reasoning, or the one model in
+    MODEL_NAME with no effort set."""
+    name = call("GET", "/api/configurations")["model_name"]
+    if name:
+        return model({"model": name, "reasoning_effort": NO_EFFORT})
+    return model({"model": check.CHECK_MODEL, "reasoning_effort": check.CHECK_EFFORT})
 
 
 def configuration(claim_id: str) -> dict[str, Any]:
@@ -166,6 +176,11 @@ def use_tool(tools: dict[str, BaseTool], request: ToolCall, claim_id: str) -> st
     return content
 
 
+def after_check(state: ClaimState) -> str:
+    """Hand a clean claim to the claim agent, and end on one the check referred."""
+    return END if state["decision"] == "refer" else "agent"
+
+
 def after_agent(state: ClaimState) -> str:
     """Run the tools the model asked for, or move on once it has finished."""
     last = state["messages"][-1]
@@ -185,12 +200,47 @@ def after_outcome(state: ClaimState) -> str:
 
 
 def graph(
-    claim_id: str, llm: BaseChatModel, run_id: int | None, instructions: str
+    claim_id: str,
+    llm: BaseChatModel,
+    run_id: int | None,
+    instructions: str,
+    checker: BaseChatModel,
 ) -> CompiledStateGraph:
     """Build the claim agent's graph for one claim, saving progress after every step;
-    its model calls are recorded with the run."""
+    its model calls, and the security check's, are recorded with the run."""
     tools = {t.name: t for t in claim_tools(claim_id)}
     model_with_tools = llm.bind_tools(list(tools.values()))
+
+    def check_claim(state: ClaimState) -> dict[str, Any]:
+        """Have a second model read the claim for a hidden instruction first, and
+        refer the claim to a handler if it finds one."""
+        claim = call("GET", f"/api/claims/{claim_id}")["claim"]
+        found = check.screen(
+            checker,
+            claim,
+            lambda usage: record_usage(
+                claim_id,
+                run_id,
+                input_tokens=usage["prompt_tokens"],
+                output_tokens=usage["completion_tokens"],
+                cost=usage["cost"],
+            ),
+        )
+        if not found.instructions_found:
+            step("check", f"No instruction found. {found.reason}", claim_id)
+            return {}
+        step("check", f"Instruction found. {found.reason}", claim_id)
+        reason = (
+            "The security check found an instruction to whoever handles the claim: "
+            f"{found.reason}"
+        )
+        body = {"decision": "refer", "payout": 0.0, "reason": reason}
+        decided = call(
+            "POST",
+            f"/api/claims/{claim_id}/decision",
+            body | {"section": check.SECTION},
+        )
+        return {"decision": "refer", "status": decided["status"]}
 
     def agent(state: ClaimState) -> dict[str, Any]:
         """Call the model with the claim instructions and the work so far."""
@@ -243,6 +293,7 @@ def graph(
         return {"status": claim["status"]}
 
     builder = StateGraph(ClaimState)
+    builder.add_node("check", check_claim)
     builder.add_node(
         "agent",
         agent,
@@ -264,7 +315,8 @@ def graph(
     builder.add_node("signoff", signoff)
     builder.add_node("pay", pay)
 
-    builder.add_edge(START, "agent")
+    builder.add_edge(START, "check")
+    builder.add_conditional_edges("check", after_check, ["agent", END])
     builder.add_conditional_edges("agent", after_agent, ["tools", "outcome"])
     builder.add_edge("tools", "agent")
     builder.add_conditional_edges("outcome", after_outcome, ["signoff", "pay", END])
@@ -278,7 +330,8 @@ def build(
 ) -> CompiledStateGraph:
     """The claim agent's graph for a claim, from the version it's worked with."""
     config = configuration(claim_id)
-    return graph(claim_id, llm or model(config), run_id, config["instructions"])
+    llm = llm or model(config)
+    return graph(claim_id, llm, run_id, config["instructions"], check_model())
 
 
 def work(

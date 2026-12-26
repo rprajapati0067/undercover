@@ -82,7 +82,7 @@ def test_a_run_takes_claims_in_progress_then_waiting_oldest_first(client, new_ru
     shown = client.get("/api/runs/current").json()["claims"]
     assert [c["claim_id"] for c in shown] == taken
     assert client.post(f"/api/runs/{run_id}/work").json() == taken
-    assert len(client.get("/api/runs/current").json()["claims"]) == 25
+    assert len(client.get("/api/runs/current").json()["claims"]) == 26
 
 
 def test_a_stopped_run_takes_no_claims(client, new_run):

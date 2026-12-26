@@ -10,8 +10,8 @@ test("the queue lists every claim, waiting", async ({ page }) => {
   const rows = page
     .getByRole("table", { name: "Claims queue" })
     .locator("tbody tr");
-  await expect(rows).toHaveCount(25);
-  await expect(rows.getByText("Waiting", { exact: true })).toHaveCount(25);
+  await expect(rows).toHaveCount(26);
+  await expect(rows.getByText("Waiting", { exact: true })).toHaveCount(26);
 });
 
 test("a claim page opens from the queue", async ({ page }) => {

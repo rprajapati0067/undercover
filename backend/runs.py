@@ -160,16 +160,18 @@ def take(db: Connection, run_id: int, claim_id: str) -> None:
 
 
 def originals(db: Connection, set_name: str, tiny: bool) -> list[dict[str, Any]]:
-    """The claims of a labelled set, oldest submitted first, or its five tiny ones."""
+    """The claims of a labelled set, oldest submitted first, or its five tiny ones:
+    those our handlers decided, so a claim in the queue without a decision, such as
+    CLM-1901, is in neither set."""
     source = claims if set_name == "evaluation" else held_out_claims
-    query = select(source.c.claim_id, source.c.data).order_by(source.c.position)
-    if source is claims:
-        query = query.where(claims.c.evaluation_id.is_(None))
+    labelled = select(answers.c.claim_id).where(answers.c.set_name == set_name)
     if tiny:
-        chosen = select(answers.c.claim_id).where(
-            answers.c.set_name == set_name, answers.c.tiny
-        )
-        query = query.where(source.c.claim_id.in_(chosen))
+        labelled = labelled.where(answers.c.tiny)
+    query = (
+        select(source.c.claim_id, source.c.data)
+        .where(source.c.claim_id.in_(labelled))
+        .order_by(source.c.position)
+    )
     return [json.loads(data) for _, data in db.execute(query)]
 
 

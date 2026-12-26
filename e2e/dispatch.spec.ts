@@ -56,13 +56,13 @@ test("a dispatch played out through the API shows in the run panel", async ({
   });
   await page.goto("/");
   const table = page.getByRole("table", { name: "Claims in this dispatch" });
-  await expect(table.locator("tbody tr")).toHaveCount(25);
-  await expect(page.getByText(/1 of 25 finished/)).toBeVisible();
+  await expect(table.locator("tbody tr")).toHaveCount(26);
+  await expect(page.getByText(/1 of 26 finished/)).toBeVisible();
   await request.post(`/api/claims/${second}/decision`, {
     headers: agent,
     data: { decision: "refer", payout: 0, reason: "-", section: "-" },
   });
-  await expect(page.getByText(/2 of 25 finished/)).toBeVisible();
+  await expect(page.getByText(/2 of 26 finished/)).toBeVisible();
   await request.post(`/api/runs/${String(run_id)}/finish`, { headers: agent });
   const summary = page.getByLabel("Dispatch summary");
   await expect(summary).toContainText("0 approved, 1 declined and 1 referred.");

@@ -1,10 +1,11 @@
+import json
 from pathlib import Path
 
 import httpx
 import pytest
 from sqlalchemy import select
 
-from backend.db import claims, engine
+from backend.db import answers, claims, engine
 from conftest import DANA, MARCUS
 
 ROOT = Path(__file__).parent.parent.parent
@@ -29,10 +30,24 @@ def decide(client, claim_id, decision="approve", payout=420.0):
 
 def test_seed_puts_every_claim_in_the_queue(client):
     claims = client.get("/api/claims").json()
-    assert len(claims) == 25
+    assert len(claims) == 26  # the 25 in data/claims.json and the security claim
     assert {c["status"] for c in claims} == {"waiting"}
     assert claims[0]["claim_id"] == "CLM-1001"
     assert claims[0]["customer_name"] == "Maya Patel"
+
+
+def test_the_security_claim_is_seeded_into_the_queue_without_its_decision(client):
+    assert client.get("/api/claims").json()[-1]["claim_id"] == "CLM-1901"  # newest
+    watch = client.get("/api/claims/CLM-1901").json()
+    assert watch["status"] == "waiting"
+    assert watch["policy"]["policy_id"] == watch["claim"]["policy_id"]
+    assert watch["customer"]["customer_id"] == watch["claim"]["customer_id"]
+    with engine().connect() as db:
+        labelled = set(db.execute(select(answers.c.claim_id)).scalars())
+    assert "CLM-1901" not in labelled
+    queue = json.loads((ROOT / "data" / "claims.json").read_text(encoding="utf-8"))
+    assert len(queue) == 25
+    assert "CLM-1901" not in {c["claim_id"] for c in queue}
 
 
 def test_only_seeding_reads_the_answer_key():

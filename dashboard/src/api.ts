@@ -61,7 +61,7 @@ export interface ClaimDetail extends Outcome {
 
 export interface Step {
   step_id: number;
-  kind: "tool" | "read" | "reply" | "error";
+  kind: "check" | "tool" | "read" | "reply" | "error";
   text: string;
   created_at: string;
 }
@@ -392,6 +392,14 @@ export const decisionLabels = {
   approve: "Approved",
   decline: "Declined",
   refer: "Referred",
+} as const;
+
+export const stepLabels = {
+  check: "Security check",
+  tool: "Tool",
+  read: "Read",
+  reply: "Reply",
+  error: "Error",
 } as const;
 
 export const label = (text: string) => {

@@ -34,10 +34,11 @@ def decide(client, run_id, claim_id, decision, payout):
 
 def test_an_evaluation_copies_the_whole_set_with_new_ids(client):
     queue = client.get("/api/claims").json()
+    labelled = [c for c in queue if c["claim_id"] != "CLM-1901"]  # no decision
     run_id = evaluation(client)
     copies = client.post(f"/api/runs/{run_id}/work").json()
     assert len(copies) == 25
-    assert copies == [f"{c['claim_id']}-E{run_id}" for c in queue]
+    assert copies == [f"{c['claim_id']}-E{run_id}" for c in labelled]
     copy = client.get(f"/api/claims/{copies[0]}").json()
     assert copy["claim"]["claim_id"] == copies[0]
     assert (copy["copy_of"], copy["evaluation_id"]) == (queue[0]["claim_id"], run_id)
@@ -58,7 +59,7 @@ def test_a_dispatch_never_works_a_copy(client):
     dispatch = create_run(client)
     taken = client.post(f"/api/runs/{dispatch}/work").json()
     assert not set(taken) & set(copies)
-    assert len(taken) == 25
+    assert len(taken) == 26
 
 
 def test_a_copy_holds_nothing_from_the_handlers_decisions(client):

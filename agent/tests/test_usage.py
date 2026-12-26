@@ -29,7 +29,7 @@ def test_each_model_call_records_its_tokens_and_cost_with_its_run(agent_backend,
     run_id = new_run(agent_backend)
     main.work_claim("CLM-1001", run_id, stub(ask("get_claim"), approve(420), "Done."))
     calls = [row for row in rows() if row["cost"]]
-    assert len(calls) == 3
+    assert len(calls) == 4  # the security check's, then the claim agent's three
     assert {row["run_id"] for row in calls} == {run_id}
     first = calls[0]
     assert (first["input_tokens"], first["output_tokens"], first["cost"]) == (
@@ -75,6 +75,6 @@ def test_a_failed_attempt_keeps_its_usage_with_its_run(agent_backend, stub):
     failing = stub(ask("get_claim"), *[RuntimeError("provider down")] * 3)
     assert "Back in the queue" in main.work_claim("CLM-1001", run_id, failing)
     recorded = rows()
-    assert sum(row["cost"] for row in recorded) == USAGE["cost"]
+    assert sum(row["cost"] for row in recorded) == 2 * USAGE["cost"]  # with the check
     assert any(row["seconds"] for row in recorded)
     assert {row["run_id"] for row in recorded} == {run_id}

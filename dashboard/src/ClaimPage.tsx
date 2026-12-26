@@ -4,6 +4,7 @@ import {
   label,
   money,
   postJson,
+  stepLabels,
   type ClaimDetail,
   type Handler,
   type Step,
@@ -213,7 +214,9 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
             <ol className="steps" aria-labelledby="steps-heading">
               {steps.data?.map((s) => (
                 <li key={s.step_id}>
-                  <span className={`pill step-${s.kind}`}>{label(s.kind)}</span>
+                  <span className={`pill step-${s.kind}`}>
+                    {stepLabels[s.kind]}
+                  </span>
                   <span className="step-text">{s.text}</span>
                 </li>
               ))}

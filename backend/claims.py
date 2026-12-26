@@ -55,7 +55,7 @@ class Usage(BaseModel):
 
 
 class NewStep(BaseModel):
-    kind: Literal["tool", "read", "reply", "error"]
+    kind: Literal["check", "tool", "read", "reply", "error"]
     text: str
 
 

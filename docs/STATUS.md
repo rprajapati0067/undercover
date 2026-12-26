@@ -5,6 +5,7 @@ The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) 
 ## In progress: security before AWS (`docs/PLAN_SECURE.md`)
 
 - Phase 1 is built: the agent sends `UNDERCOVER_API_KEY` from `.env` in an `X-API-Key` header on every call to the backend (`agent/backend_api.py`). The backend (`backend/auth.py`) refuses the agent's routes without it (401), takes the key or a handler's sign-in on the shared reads (a claim, the settings, the configurations), and needs a signed-in handler everywhere else, so the key never stands in for one. Only `/api/health` is open. The agent's service won't start without the key. A test checks every route's guard.
+- Phase 2 is built: a security check (`agent/check.py`), the claim graph's first node, has GPT-6 Luna at no reasoning (or the model in `MODEL_NAME`) read what the customer wrote, with the lab's instructions and Structured Outputs. A claim it flags is referred with its reason and payout 0, and the claim agent's model never sees it. Its finding is the claim's first step ("Security check"), its calls count in the claim's cost, and an answer it can't read is tried 3 times before the claim fails. Seeding adds CLM-1901 from `data/security/` to the queue (26 claims); an evaluation's set is now the claims our handlers decided, so CLM-1901 is in neither.
 
 ## Built last: the improver and sign-in (`docs/PLAN_IMPROVE.md`)
 

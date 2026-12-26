@@ -80,7 +80,7 @@ def test_never_more_than_n_claims_at_once(no_waits, monkeypatch):
     for n in (1, 3, 25):
         most[0] = 0
         lines = dispatcher.dispatch(create_run(no_waits, concurrency=n), n)
-        assert len(lines) == 25
+        assert len(lines) == 26
         assert most[0] == n
 
 

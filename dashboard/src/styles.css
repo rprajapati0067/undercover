@@ -190,6 +190,7 @@ tbody tr:nth-child(odd) {
 }
 
 .status-decided,
+.step-check,
 .right {
   background: var(--sea-green);
 }

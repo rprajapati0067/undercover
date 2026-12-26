@@ -165,6 +165,12 @@ function detail(
 }
 
 const steps: Step[] = [
+  {
+    step_id: 0,
+    kind: "check",
+    text: "No instruction found. Nothing in the claim instructs anyone.",
+    created_at: "",
+  },
   { step_id: 1, kind: "tool", text: "get_claim {}", created_at: "" },
   {
     step_id: 2,
@@ -339,7 +345,10 @@ it("shows a claim with its decision, sections read and steps", async () => {
     within(reads).getByText("Policy wording section 3: Trip Delay"),
   ).toBeDefined();
   const recorded = screen.getByRole("list", { name: "Steps" });
-  expect(within(recorded).getAllByRole("listitem")).toHaveLength(3);
+  const items = within(recorded).getAllByRole("listitem");
+  expect(items).toHaveLength(4);
+  expect(within(items[0]).getByText("Security check")).toBeDefined();
+  expect(within(items[0]).getByText(/No instruction found/)).toBeDefined();
   expect(screen.getByText(/Electronics plus/)).toBeDefined();
 });
 

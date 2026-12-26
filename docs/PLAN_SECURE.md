@@ -121,7 +121,7 @@ The live checks for every step come at the end, after one `npm run seed`, as the
 
 ### Phase 2: the check for hidden instructions
 
-- [ ] Tests on a stub model:
+- [x] Tests on a stub model:
   - a flagged claim is referred with the check's reason, payout 0 and the security check as its section, and the claim agent's model is never called
   - a clean claim is worked as before
   - an unreadable answer is tried 3 times, then the claim fails, with each attempt's usage recorded
@@ -129,9 +129,9 @@ The live checks for every step come at the end, after one `npm run seed`, as the
   - a claim carried on from saved progress isn't checked again; one started again from its first message is
   - the check's result is the claim's first step
   - with `MODEL_NAME` set, the check runs on that model with no effort
-- [ ] Tests on seeding: CLM-1901 is in the queue with its policy and customer, and in neither evaluation set; `data/claims.json` is unchanged
-- [ ] The claim's page shows the check as its first step, labelled "Security check" (a Vitest test)
-- [ ] `npm run check` passes; STATUS updated; committed
+- [x] Tests on seeding: CLM-1901 is in the queue with its policy and customer, and in neither evaluation set; `data/claims.json` is unchanged
+- [x] The claim's page shows the check as its first step, labelled "Security check" (a Vitest test)
+- [x] `npm run check` passes; STATUS updated; committed
 
 ### Phase 3: the agent's own API, and a sign-off that pays
 

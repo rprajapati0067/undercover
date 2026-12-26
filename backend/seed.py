@@ -28,6 +28,7 @@ RECORDS = {
     "customers": "customer_id",
     "handlers": "handler_id",
 }
+SECURITY = ("policies", "customers")  # CLM-1901's, from data/security/; no decision
 
 
 def load(name: str) -> Any:
@@ -38,9 +39,14 @@ def load(name: str) -> Any:
 ANSWERS = {"evaluation": "evals/decisions", "held_out": "evals/held_out_decisions"}
 
 
-def oldest_first(name: str) -> list[dict[str, Any]]:
-    """Claims from a file, oldest submitted first; the file's order breaks ties."""
-    return sorted(load(name), key=lambda claim: claim["submitted_on"])
+def with_security(name: str) -> list[dict[str, Any]]:
+    """The records in a file of data/, with the security team's beside them."""
+    return load(name) + load(f"security/{name}")
+
+
+def oldest_first(claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Claims, oldest submitted first; their order breaks ties."""
+    return sorted(claims, key=lambda claim: claim["submitted_on"])
 
 
 def read(name: str) -> str:
@@ -80,7 +86,7 @@ def seed() -> None:
         rows = [
             {"kind": kind, "record_id": item[key], "data": json.dumps(item)}
             for kind, key in RECORDS.items()
-            for item in load(kind)
+            for item in (with_security(kind) if kind in SECURITY else load(kind))
         ]
         rows.append(
             {"kind": "plans", "record_id": "all", "data": json.dumps(load("plans"))}
@@ -101,7 +107,7 @@ def seed() -> None:
                     "position": position,
                     "data": json.dumps(claim),
                 }
-                for position, claim in enumerate(oldest_first("claims"))
+                for position, claim in enumerate(oldest_first(with_security("claims")))
             ],
         )
         first = first_versions()
@@ -117,7 +123,7 @@ def seed() -> None:
             insert(held_out_claims),
             [
                 {"claim_id": c["claim_id"], "position": i, "data": json.dumps(c)}
-                for i, c in enumerate(oldest_first("evals/held_out_claims"))
+                for i, c in enumerate(oldest_first(load("evals/held_out_claims")))
             ],
         )
         db.execute(

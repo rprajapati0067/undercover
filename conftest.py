@@ -1,3 +1,4 @@
+import itertools
 import time
 from types import SimpleNamespace
 
@@ -125,11 +126,24 @@ def ask(name: str, **args) -> AIMessage:
     return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": name}])
 
 
+def screening(
+    found: bool, reason: str = "Nothing in the claim instructs anyone."
+) -> AIMessage:
+    """The security check's answer, as its model gives it."""
+    return ask("Screening", reason=reason, instructions_found=found)
+
+
+def clean_check() -> StubModel:
+    """A security check that finds nothing in any claim."""
+    return StubModel(messages=itertools.repeat(screening(found=False)))
+
+
 @pytest.fixture
 def agent_backend(client, monkeypatch):
     """Point the agent at the test backend, with no waits between retries."""
     monkeypatch.setattr(backend_api, "backend", lambda: TestClient(app))
     monkeypatch.setattr(main, "RETRY_DELAY", 0)
+    monkeypatch.setattr(main, "check_model", clean_check)
     checkpoint.memory.cache_clear()
     return client
 

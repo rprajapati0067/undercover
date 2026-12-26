@@ -5,7 +5,7 @@ from sqlalchemy import insert, update
 
 from agent import main
 from backend.db import configurations, current, engine
-from conftest import DANA, StubModel, ask, create_run
+from conftest import DANA, StubModel, ask, clean_check, create_run
 
 
 def steps(client, claim_id="CLM-1001"):
@@ -46,7 +46,9 @@ def decline():
 
 
 def state(thread_id="thread-1"):
-    agent = main.graph("CLM-1001", StubModel(messages=iter([])), None, "")
+    agent = main.graph(
+        "CLM-1001", StubModel(messages=iter([])), None, "", clean_check()
+    )
     return agent.get_state({"configurable": {"thread_id": thread_id}})
 
 
@@ -83,7 +85,8 @@ def test_records_steps_sections_and_refusals(agent_backend, stub):
         AIMessage(content="Done."),
     )
     main.run("CLM-1001", "thread-1", None, llm)
-    recorded = steps(agent_backend)
+    check, *recorded = steps(agent_backend)
+    assert check["kind"] == "check"
     assert [s["kind"] for s in recorded] == ["tool", "read", "tool", "tool", "reply"]
     assert recorded[0]["text"].startswith("get_claim")
     assert recorded[1]["text"] == "Policy wording section 3: Trip Delay"
@@ -111,7 +114,7 @@ def test_payout_tool(agent_backend, stub):
         AIMessage(content="Approved $180.00."),
     )
     main.run("CLM-1001", "thread-1", None, llm)
-    recorded = steps(agent_backend)
+    recorded = steps(agent_backend)[1:]  # after the security check
     assert recorded[0]["text"].startswith("calculate_payout")
     assert '"payout": 180.0' in recorded[0]["text"]
     assert claim(agent_backend)["payout"] == 180.0
@@ -232,7 +235,11 @@ def test_model_error_is_retried(agent_backend, stub):
 
 
 def test_the_graph(agent_backend, stub):
-    mermaid = main.graph("CLM-1001", stub(), None, "").get_graph().draw_mermaid()
+    mermaid = (
+        main.graph("CLM-1001", stub(), None, "", clean_check())
+        .get_graph()
+        .draw_mermaid()
+    )
     for edge in ("agent", "tools", "outcome", "signoff", "pay"):
         assert edge in mermaid
     assert "signoff --> pay" in mermaid
@@ -261,7 +268,7 @@ def test_a_malformed_tool_call_goes_back_to_the_model(agent_backend, stub):
         "Declined.",
     )
     main.run("CLM-1001", "thread-1", None, llm)
-    first = steps(agent_backend)[0]["text"]
+    first = steps(agent_backend)[1]["text"]  # after the security check
     assert first.startswith("read_section")
     assert "Refused: the tool's arguments are not valid" in first
     assert claim(agent_backend)["decision"] == "decline"
