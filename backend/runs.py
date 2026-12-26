@@ -16,12 +16,15 @@ from backend.db import (
     claims,
     held_out_claims,
     instant,
+    now,
+    rounds,
     run_claims,
     runs,
     usage,
 )
 from backend.grading import grade_evaluation
 
+WAITING = ("change_waiting", "recipe_waiting")  # rounds a restart leaves open
 router = APIRouter(prefix="/api/runs")
 
 
@@ -31,6 +34,7 @@ class NewRun(BaseModel):
     set_name: Literal["evaluation", "held_out"] | None
     tiny: bool
     version: int | None  # None for the current version
+    round_id: int | None  # an improvement round's evaluation
 
 
 def find_run(db: Connection, run_id: int) -> dict[str, Any]:
@@ -205,8 +209,13 @@ def create_run(body: NewRun, db: Db) -> dict[str, Any]:
 
 @router.post("/stop", operation_id="stop_runs")
 def stop_runs(db: Db) -> dict[str, str]:
-    """Mark every run still running as stopped."""
+    """Mark every run still running as stopped, and every round still working."""
     db.execute(update(runs).where(runs.c.status == "running").values(status="stopped"))
+    db.execute(
+        update(rounds)
+        .where(rounds.c.status == "open", rounds.c.stage.not_in(WAITING))
+        .values(status="stopped", stage="stopped", progress=None, finished_at=now())
+    )
     return {"status": "stopped"}
 
 
@@ -235,13 +244,14 @@ def take_run_claims(run_id: int, db: Db) -> list[str]:
 
 @router.post("/{run_id}/finish", operation_id="finish_run")
 def finish_run(run_id: int, db: Db) -> dict[str, Any]:
-    """Mark a run finished, grading an evaluation's claims first."""
+    """Mark a run finished, or stopped if cut short, grading an evaluation first."""
     run = find_run(db, run_id)
     if run["kind"] == "evaluation":
         grade_evaluation(db, run)
+    status = "stopped" if run["status"] == "stopped" else "finished"
     db.execute(
         update(runs)
         .where(runs.c.run_id == run_id)
-        .values(status="finished", finished_at=instant())
+        .values(status=status, finished_at=instant())
     )
     return show(db, run_id)

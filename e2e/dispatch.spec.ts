@@ -34,6 +34,7 @@ test("a dispatch played out through the API shows in the run panel", async ({
       set_name: null,
       tiny: false,
       version: null,
+      round_id: null,
     },
   });
   const { run_id } = (await run.json()) as { run_id: number };

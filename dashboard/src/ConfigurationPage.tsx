@@ -3,6 +3,9 @@ import {
   type Configuration,
   type Configurations,
   type Handler,
+  type HeldOutScores,
+  gradeText,
+  percent,
   when,
 } from "./api";
 import { DiffView } from "./DiffView";
@@ -38,6 +41,18 @@ function ModelChange({ version }: Readonly<{ version: Configuration }>) {
   );
 }
 
+function heldOut(scores: HeldOutScores | null) {
+  if (scores === null) return "Not evaluated by a round yet";
+  return `${percent(scores.accuracy)} right, grade ${gradeText(scores.grade)}`;
+}
+
+function heldOutInFull(scores: HeldOutScores | null) {
+  if (scores === null) return heldOut(scores);
+  const cost = `$${scores.cost_per_claim.toFixed(4)}`;
+  const seconds = scores.seconds_per_claim.toFixed(0);
+  return `${heldOut(scores)}, ${cost} and ${seconds} seconds a claim, over ${String(scores.runs)} evaluations`;
+}
+
 function VersionDetail({ version }: Readonly<{ version: Configuration }>) {
   const name = useNames();
   return (
@@ -53,6 +68,8 @@ function VersionDetail({ version }: Readonly<{ version: Configuration }>) {
           {name(version.approved_by)}
           {version.approved_at && ` on ${when(version.approved_at)}`}
         </dd>
+        <dt>Held-out scores</dt>
+        <dd>{heldOutInFull(version.scores)}</dd>
       </dl>
       <ModelChange version={version} />
       <DiffView
@@ -115,6 +132,7 @@ export function ConfigurationPage() {
               <th scope="col">Model</th>
               <th scope="col">Proposed by</th>
               <th scope="col">Approved by</th>
+              <th scope="col">Held-out</th>
               <th scope="col">Created</th>
               <th scope="col">
                 <span className="visually-hidden">Show</span>
@@ -138,6 +156,7 @@ export function ConfigurationPage() {
                 </td>
                 <td>{name(v.proposed_by)}</td>
                 <td>{name(v.approved_by)}</td>
+                <td>{heldOut(v.scores)}</td>
                 <td>{when(v.created_at)}</td>
                 <td>
                   <button

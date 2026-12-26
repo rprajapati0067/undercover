@@ -95,6 +95,7 @@ runs = Table(
     Column("model", String, nullable=False),
     Column("reasoning_effort", String, nullable=False),
     Column("version", Integer, nullable=False),  # the configuration it used
+    Column("round_id", Integer),  # an improvement round's evaluation
     Column("started_at", String, nullable=False, default=instant),
     Column("finished_at", String),
 )
@@ -188,6 +189,40 @@ settings = Table(  # one row for each change; the newest is in force
     Column("data", Text, nullable=False),
     Column("changed_by", String, nullable=False),
     Column("changed_at", String, nullable=False, default=now),
+)
+
+rounds = Table(  # the improver's rounds
+    "rounds",
+    metadata,
+    Column("round_id", Integer, primary_key=True, autoincrement=True),
+    Column("status", String, nullable=False, default="open"),  # finished, stopped
+    Column("stage", String, nullable=False),
+    Column("progress", String),  # "2 of 3" in a stage of evaluations
+    Column("thread_id", String, nullable=False),
+    Column("recipe_version", Integer, nullable=False),
+    Column("settings", Text, nullable=False),  # as they stood when it started
+    Column("version_tried", Integer),
+    Column("reason", Text),  # the improver's reason for the version it tried
+    Column("before", Text),  # held-out scores, JSON
+    Column("after", Text),
+    Column("kept", Boolean),
+    Column("why", Text),
+    Column("proposal", Text),  # the proposal waiting for a handler, JSON
+    Column("reviews", Text, nullable=False, default="[]"),  # who decided what, JSON
+    Column("started_by", String, nullable=False),
+    Column("started_at", String, nullable=False, default=now),
+    Column("finished_at", String),
+)
+
+round_usage = Table(  # the improver's own model calls
+    "round_usage",
+    metadata,
+    Column("usage_id", Integer, primary_key=True, autoincrement=True),
+    Column("round_id", Integer, nullable=False),
+    Column("input_tokens", Integer, nullable=False),
+    Column("output_tokens", Integer, nullable=False),
+    Column("cost", Float, nullable=False),
+    Column("created_at", String, nullable=False, default=now),
 )
 
 current = Table(  # which version of the configuration is in use

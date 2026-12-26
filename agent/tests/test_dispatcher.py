@@ -70,7 +70,11 @@ def test_never_more_than_n_claims_at_once(no_waits, monkeypatch):
         dispatcher,
         "call",
         lambda method, path: (
-            no_waits.post(path).json() if method == "POST" else {"status": "decided"}
+            no_waits.post(path).json()
+            if method == "POST"
+            else {"go": True}  # each claim may start, without a database round trip
+            if path.endswith("/next")
+            else {"status": "decided"}
         ),
     )
     for n in (1, 3, 25):

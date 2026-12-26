@@ -71,6 +71,13 @@ const configurations: Configurations = {
       ],
       model_before: "openai/gpt-6-luna",
       reasoning_effort_before: "low",
+      scores: {
+        runs: 2,
+        accuracy: 0.82,
+        grade: 1.9,
+        cost_per_claim: 0.0123,
+        seconds_per_claim: 61.4,
+      },
     },
     {
       ...version,
@@ -82,6 +89,7 @@ const configurations: Configurations = {
       ],
       model_before: null,
       reasoning_effort_before: null,
+      scores: null,
     },
   ],
 };
@@ -237,6 +245,12 @@ it("shows the versions, the current one and what it changed", async () => {
     "Approve when unsure.",
   );
   expect(screen.getAllByText("The improver")).toHaveLength(2);
+  expect(
+    screen.getByText(
+      "82% right, grade 1.90 of 3, $0.0123 and 61 seconds a claim, over 2 evaluations",
+    ),
+  ).toBeDefined();
+  expect(within(table).getByText("Not evaluated by a round yet")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Show version 1" }));
   expect(
     await screen.findByRole("heading", { name: "Version 1" }),

@@ -55,6 +55,9 @@ def dispatcher(llm: BaseChatModel | None = None) -> CompiledStateGraph:
     def work_claim(state: Job) -> dict[str, Any]:
         """Work one claim, and once more if it failed and went back to the queue."""
         claim_id, run_id = state["claim_id"], state["run_id"]
+        allowed = call("GET", f"/api/runs/{run_id}/next")
+        if not allowed["go"]:
+            return line(claim_id, f"{claim_id}: not started. {allowed['why']}")
         text = main.work_claim(claim_id, run_id, llm)
         if call("GET", f"/api/claims/{claim_id}")["status"] == "waiting":
             text = main.work_claim(claim_id, run_id, llm)

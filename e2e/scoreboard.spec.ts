@@ -37,6 +37,7 @@ test("the scoreboard shows an evaluation played out through the API", async ({
       set_name: "evaluation",
       tiny: true,
       version: null,
+      round_id: null,
     },
   });
   const { run_id } = (await run.json()) as { run_id: number };

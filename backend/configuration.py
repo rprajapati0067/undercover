@@ -12,7 +12,6 @@ from sqlalchemy import Connection, insert, select
 from backend.agent_service import MAX_AGENTS
 from backend.auth import Senior
 from backend.db import Db, claims, configurations, current, now, runs, settings
-from backend.diff import diff
 
 router = APIRouter(prefix="/api")
 DATA = Path(__file__).parent.parent / "data"
@@ -104,31 +103,6 @@ def version_rows(db: Connection) -> list[dict[str, Any]]:
     """Every version, oldest first."""
     found = select(configurations).order_by(configurations.c.version)
     return [dict(row) for row in db.execute(found).mappings()]
-
-
-@router.get("/configurations", operation_id="list_configurations")
-def list_configurations(db: Db) -> dict[str, Any]:
-    """List the configuration's versions, newest first, each with what it changed."""
-    rows = version_rows(db)
-    versions = []
-    for before, row in zip([None, *rows], rows, strict=False):
-        versions.append(
-            row
-            | {
-                "diff": diff(
-                    before["instructions"] if before else "", row["instructions"]
-                ),
-                "model_before": before["model"] if before else None,
-                "reasoning_effort_before": before["reasoning_effort"]
-                if before
-                else None,
-            }
-        )
-    return {
-        "current": current_version(db),
-        "model_name": model_name(),
-        "versions": versions[::-1],
-    }
 
 
 @router.get("/claims/{claim_id}/configuration", operation_id="get_claim_configuration")

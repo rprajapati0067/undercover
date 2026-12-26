@@ -70,6 +70,7 @@ def test_a_dispatch_and_an_evaluation_record_their_version(client):
             "set_name": None,
             "tiny": False,
             "version": None,
+            "round_id": None,
         },
     ).json()
     assert first["version"] == 1

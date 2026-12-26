@@ -86,7 +86,9 @@ def test_a_second_start_is_refused_while_a_run_is_going(agent_backend):
         finally:
             service.busy.release()
     assert response.status_code == 409
-    assert response.json()["detail"] == "A dispatch or evaluation is already running"
+    assert response.json()["detail"] == (
+        "A dispatch, evaluation or round is already running"
+    )
 
 
 def test_starting_the_service_marks_a_run_left_running_as_stopped(agent_backend):

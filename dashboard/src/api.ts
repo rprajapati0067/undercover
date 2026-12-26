@@ -186,6 +186,15 @@ export interface Configuration {
   diff: DiffLine[];
   model_before: string | null;
   reasoning_effort_before: string | null;
+  scores: HeldOutScores | null;
+}
+
+export interface HeldOutScores {
+  runs: number;
+  accuracy: number;
+  grade: number | null;
+  cost_per_claim: number;
+  seconds_per_claim: number;
 }
 
 export interface Configurations {

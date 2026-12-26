@@ -275,9 +275,13 @@ No new commands. `npm run dev`, `npm run seed` and `npm run check` work as now. 
 
 ### Phase 4: the improver, backend and agent
 
-- [ ] `backend/improvement.py`: rounds, the view, version scores from rounds' whole-set evaluations only, the estimate, the rule, stopping, and the spending limit checked before each claim
-- [ ] `agent/improver.py` and `agent/improver_api.py`; the service's round routes; the lock held for a round's stretch; a restart stops a working round and keeps a waiting one
-- [ ] Tests on a stub model, with the improver scripted through its tool calls:
+- [x] `backend/improvement.py`: rounds, the view, version scores from rounds' whole-set evaluations only, the estimate, the rule (in `backend/rule.py`), stopping, and the spending limit checked before each claim. As built:
+  - the service's records sit under `/api/improver/rounds/{id}/...`, apart from the handlers' `/api/rounds/...`
+  - the improver's own calls go in a `round_usage` table rather than a `round_id` on `usage`, which is keyed by claim
+  - the spending check answers go or no-go rather than refusing with a 409, so rolling the version back isn't undone with the refusal
+- [x] `agent/improver.py` and `agent/improver_api.py`; the service's round routes; the lock held for a round's stretch; a restart stops a working round and keeps a waiting one, through the same `POST /api/runs/stop` the service already calls at start. The lock's refusal says "A dispatch, evaluation or round is already running" rather than naming which
+- [x] The Configuration page shows each version's held-out scores
+- [x] Tests on a stub model, with the improver scripted through its tool calls (`backend/tests/test_improvement.py`, `agent/tests/test_improver.py`):
   - a version kept, and one rolled back, by the rule, with measures worked out by hand (cost and time as fractions, accuracy and grade as differences); a version with no grade rolled back
   - a version's scores count only the whole-set evaluations its rounds ran
   - the improver's view holds nothing from the held-out set but its scores
@@ -286,7 +290,7 @@ No new commands. `npm run dev`, `npm run seed` and `npm run check` work as now. 
   - a stopped round leaves the current version as it was; a round keeps its settings when they change
   - the claim agent still can't reach the scores or the handlers' decisions
   - a round in which the improver proposes nothing finishes with no version tried
-- [ ] The improver's traces in one Langfuse session per round, and its claims tagged with the round (unit test on the config, as for runs)
+- [x] The improver's traces in one Langfuse session per round, and its claims tagged with the round (unit test on the config, as for runs)
 
 ### Phase 5: the Improvement page
 

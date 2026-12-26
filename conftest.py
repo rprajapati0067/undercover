@@ -10,7 +10,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from agent import backend_api, checkpoint, main
-from backend import auth, judge
+from backend import auth, improvement, judge
 from backend.main import app
 from backend.seed import seed
 
@@ -83,6 +83,7 @@ RUN = {
     "set_name": None,
     "tiny": False,
     "version": None,
+    "round_id": None,
 }
 
 
@@ -126,6 +127,23 @@ def agent_backend(client, monkeypatch):
     monkeypatch.setattr(main, "RETRY_DELAY", 0)
     checkpoint.memory.cache_clear()
     return client
+
+
+@pytest.fixture
+def scores(monkeypatch):
+    """Give each run the measures the test sets, by run id."""
+    table: dict[int, dict[str, float]] = {}
+    real = improvement.scoreboard_row
+
+    def scoreboard_row(db, run):
+        row = real(db, run)
+        if run["run_id"] in table:
+            filled = dict.fromkeys(improvement.MEASURES, 0.0) | table[run["run_id"]]
+            row = row | {"measures": filled}
+        return row
+
+    monkeypatch.setattr(improvement, "scoreboard_row", scoreboard_row)
+    return table
 
 
 @pytest.fixture

@@ -86,7 +86,7 @@ def test_a_copy_cannot_be_signed_off(client):
 
 
 def test_an_evaluation_needs_a_set_and_a_dispatch_has_none(client):
-    body = {"concurrency": 3, "tiny": False, "version": None}
+    body = {"concurrency": 3, "tiny": False, "version": None, "round_id": None}
     evaluation = body | {"kind": "evaluation", "set_name": None}
     dispatch = body | {"kind": "dispatch", "set_name": "held_out"}
     assert client.post("/api/runs", json=evaluation).status_code == 422

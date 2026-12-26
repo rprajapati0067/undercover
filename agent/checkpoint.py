@@ -55,3 +55,17 @@ def checkpointer() -> BaseCheckpointSaver:
     if not os.getenv("DATABASE_URL"):
         return memory()
     return PostgresSaver(pool())  # type: ignore[arg-type]
+
+
+@cache
+def improver_memory() -> InMemorySaver:
+    """Return the improver's saver in memory, apart from the claim agents'."""
+    return InMemorySaver()
+
+
+def improver_checkpointer() -> BaseCheckpointSaver:
+    """Return a saver of the improver's own, on the shared pool, so a round
+    waiting for a handler survives a restart."""
+    if not os.getenv("DATABASE_URL"):
+        return improver_memory()
+    return PostgresSaver(pool())  # type: ignore[arg-type]

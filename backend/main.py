@@ -14,6 +14,7 @@ from backend import (
     configuration,
     documents,
     evaluations,
+    improvement,
     runs,
 )
 from backend.auth import SignedIn
@@ -36,6 +37,7 @@ app.include_router(runs.router)
 app.include_router(agent_service.router)
 app.include_router(evaluations.router)
 app.include_router(configuration.router)
+app.include_router(improvement.router)
 
 
 @app.get("/api/health", operation_id="health")
