@@ -123,6 +123,20 @@ answers = Table(  # the handlers' decisions, which no claim operation reads
     Column("decision", String, nullable=False),
     Column("payout", Float, nullable=False),
     Column("tiny", Boolean, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("reference", Text, nullable=False),
+)
+
+grades = Table(  # the judge's grade on each claim of an evaluation
+    "grades",
+    metadata,
+    Column("claim_id", String, primary_key=True),
+    Column("run_id", Integer, nullable=False),
+    Column("grade", Float),  # none when the judge couldn't grade it
+    Column("letter", String),
+    Column("same_grounds", Float),
+    Column("same_section", Float),
+    Column("cost", Float, nullable=False),
 )
 
 usage = Table(

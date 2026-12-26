@@ -129,6 +129,8 @@ def seed() -> None:
                     "decision": a["decision"],
                     "payout": a["payout"],
                     "tiny": a["tiny"],
+                    "reason": a["reason"],
+                    "reference": a["reference"],
                 }
                 for set_name, name in ANSWERS.items()
                 for a in load(name)

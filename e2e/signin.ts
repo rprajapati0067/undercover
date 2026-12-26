@@ -8,7 +8,7 @@ export const handlers = {
   },
 } as const;
 
-// The password the Auth stand-in (e2e/auth-standin.mjs) accepts
+// The password the Auth stand-in (e2e/outside-standin.mjs) accepts
 const PASSWORD = "e2e-password";
 
 export async function signIn(page: Page, who: keyof typeof handlers = "dana") {

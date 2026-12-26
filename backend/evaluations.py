@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import Connection, and_, func, select
 
-from backend.db import Db, answers, claims, runs, usage
+from backend.db import Db, answers, claims, grades, runs, usage
 from backend.runs import elapsed, find_run
 from backend.scores import measures, score
 
@@ -36,6 +36,11 @@ def scored_claims(db: Connection, run: dict[str, Any]) -> list[dict[str, Any]]:
             answers.c.payout.label("handler_payout"),
             func.coalesce(spent.c.cost, 0.0).label("cost"),
             func.coalesce(spent.c.seconds, 0.0).label("seconds"),
+            grades.c.grade,
+            grades.c.letter,
+            grades.c.same_grounds,
+            grades.c.same_section,
+            func.coalesce(grades.c.cost, 0.0).label("judge_cost"),
         )
         .join(
             answers,
@@ -45,6 +50,7 @@ def scored_claims(db: Connection, run: dict[str, Any]) -> list[dict[str, Any]]:
             ),
         )
         .outerjoin(spent, spent.c.claim_id == claims.c.claim_id)
+        .outerjoin(grades, grades.c.claim_id == claims.c.claim_id)
         .where(claims.c.evaluation_id == run["run_id"])
         .order_by(claims.c.position)
     ).mappings()

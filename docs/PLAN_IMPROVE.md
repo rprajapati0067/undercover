@@ -262,16 +262,16 @@ No new commands. `npm run dev`, `npm run seed` and `npm run check` work as now. 
 
 ### Phase 3: the judge
 
-- [ ] `answers` gains `reason` and `reference` from `data/evals/`; `backend/judge.py` with one call; the `grades` table; grading in parallel in `finish_run` for evaluations
-- [ ] Tests on a stub judge:
+- [x] `answers` gains `reason` and `reference` from `data/evals/`; `backend/judge.py` with one call; the `grades` table; grading in parallel in `finish_run` for evaluations
+- [x] Tests on a stub judge:
   - the letter is the most likely level even when the score rounds otherwise
   - an undecided claim gets F with no call
   - a claim the judge failed on is not graded and left out of the average
   - the judge's cost is recorded apart from the claim agent's
   - finishing with a slow judge stays under 20 s, because the calls run in parallel
   - with `MODEL_NAME` set, no call is made
-- [ ] The scoreboard's Grade column and the evaluation page's grade, letter and two checks; Vitest; the end-to-end judge stand-in
-- [ ] One live check of the call's shape: grade the lab's four CLM-1001 rationales (cell 14) through `backend/judge.py` and see the same order of grades as the lab. About $0.0001
+- [x] The scoreboard's Grade column and the evaluation page's grade, letter and two checks; Vitest; the end-to-end judge stand-in
+- [x] One live check of the call's shape: grade the lab's four CLM-1001 rationales (cell 14) through `backend/judge.py` and see the same order of grades as the lab. Done: handler's reason B (1.75), a different claim's F (0.00), vague C (0.81), clearer than the handler A (2.28), the lab's order, for $0.00011 with the origin `https://openrouter.ai` as `server_url`
 
 ### Phase 4: the improver, backend and agent
 

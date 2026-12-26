@@ -1,6 +1,7 @@
-// A stand-in for Supabase Auth in the end-to-end tests: it signs in our three
-// handlers with one password, signing tokens with a key of its own, and serves
-// the public key the backend checks them with.
+// Stand-ins for the two outside services in the end-to-end tests. Supabase Auth:
+// it signs in our three handlers with one password, signing tokens with a key of
+// its own, and serves the public key the backend checks them with. The judge:
+// OpenRouter's Decisions endpoint, which grades every claim a B with both checks.
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { createServer } from "node:http";
 
@@ -95,6 +96,22 @@ createServer(async (request, response) => {
     return send(request, response, 400, {
       error: "invalid_grant",
       error_description: "Invalid login credentials",
+    });
+  }
+  if (url.pathname === "/api/alpha/decisions" && request.method === "POST") {
+    await read(request);
+    return send(request, response, 200, {
+      model: "typesafe/jev-1.13",
+      answers: {
+        grade: {
+          type: "score",
+          score: 2.1,
+          probabilities: { 0: 0.05, 1: 0.15, 2: 0.6, 3: 0.2 },
+        },
+        same_grounds: { type: "noul", noul: 0.8 },
+        same_section: { type: "noul", noul: 0.7 },
+      },
+      usage: { input_tokens: 200, output_tokens: 3, cost: 0.00002 },
     });
   }
   if (url.pathname === "/auth/v1/logout")

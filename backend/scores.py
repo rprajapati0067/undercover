@@ -2,6 +2,15 @@
 
 from typing import Any
 
+MEASURES = (
+    "decision_accuracy",
+    "accuracy",
+    "cost_of_mistakes",
+    "straight_through",
+    "cost_per_claim",
+    "seconds_per_claim",
+    "grade",
+)
 WRONGFUL_DECLINE = 1500
 NEEDLESS_REFERRAL = 50
 
@@ -33,9 +42,17 @@ def score(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def measures(rows: list[dict[str, Any]], seconds: float) -> dict[str, float]:
+def average_grade(rows: list[dict[str, Any]]) -> float | None:
+    """The judge's average grade, leaving out claims it couldn't grade."""
+    graded = [r["grade"] for r in rows if r.get("grade") is not None]
+    return sum(graded) / len(graded) if graded else None
+
+
+def measures(rows: list[dict[str, Any]], seconds: float) -> dict[str, float | None]:
     """The scores for a whole evaluation: quality, cost and time."""
     count = len(rows)
+    if not count:
+        return dict.fromkeys(MEASURES) | {"seconds": seconds, "judge_cost": 0.0}
     return {
         "decision_accuracy": sum(
             (r["decision"] or "refer") == r["handler_decision"] for r in rows
@@ -47,5 +64,7 @@ def measures(rows: list[dict[str, Any]], seconds: float) -> dict[str, float]:
         / count,
         "cost_per_claim": sum(r["cost"] for r in rows) / count,
         "seconds_per_claim": sum(r["seconds"] for r in rows) / count,
+        "grade": average_grade(rows),
         "seconds": seconds,
+        "judge_cost": sum(r.get("judge_cost", 0.0) for r in rows),
     }

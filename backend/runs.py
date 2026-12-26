@@ -20,6 +20,7 @@ from backend.db import (
     runs,
     usage,
 )
+from backend.grading import grade_evaluation
 
 router = APIRouter(prefix="/api/runs")
 
@@ -234,8 +235,10 @@ def take_run_claims(run_id: int, db: Db) -> list[str]:
 
 @router.post("/{run_id}/finish", operation_id="finish_run")
 def finish_run(run_id: int, db: Db) -> dict[str, Any]:
-    """Mark a run finished."""
-    find_run(db, run_id)
+    """Mark a run finished, grading an evaluation's claims first."""
+    run = find_run(db, run_id)
+    if run["kind"] == "evaluation":
+        grade_evaluation(db, run)
     db.execute(
         update(runs)
         .where(runs.c.run_id == run_id)

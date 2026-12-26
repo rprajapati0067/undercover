@@ -2,10 +2,12 @@ import {
   claimStatusLabels,
   decisionLabels,
   duration,
+  gradeText,
   modelCost,
   money,
   percent,
   setLabels,
+  yesNo,
   type Evaluation,
   type ScoredClaim,
 } from "./api";
@@ -52,11 +54,13 @@ export function EvaluationPage({ runId }: Readonly<{ runId: string }>) {
         {[
           ["Decision accuracy", percent(measures.decision_accuracy)],
           ["Accuracy", percent(measures.accuracy)],
+          ["Grade", gradeText(measures.grade)],
           ["Cost of mistakes", money(measures.cost_of_mistakes)],
           ["Straight through", percent(measures.straight_through)],
           ["Cost per claim", modelCost(measures.cost_per_claim)],
           ["Time per claim", duration(measures.seconds_per_claim)],
           ["Run time", duration(measures.seconds)],
+          ["Judge's cost", modelCost(measures.judge_cost)],
         ].map(([name, value]) => (
           <li key={name} className="status-card">
             <span className="count mono">{value}</span>
@@ -73,6 +77,9 @@ export function EvaluationPage({ runId }: Readonly<{ runId: string }>) {
                 <th scope="col">Handler</th>
                 <th scope="col">Agent</th>
                 <th scope="col">Result</th>
+                <th scope="col">Grade</th>
+                <th scope="col">Same grounds</th>
+                <th scope="col">Same section</th>
                 <th scope="col">Mistake cost</th>
                 <th scope="col">Status</th>
                 <th scope="col">Cost</th>
@@ -101,6 +108,13 @@ export function EvaluationPage({ runId }: Readonly<{ runId: string }>) {
                       {claim.right ? "Right" : "Miss"}
                     </span>
                   </td>
+                  <td className="mono">
+                    {claim.letter === null || claim.grade === null
+                      ? "Not graded"
+                      : `${claim.letter} (${claim.grade.toFixed(1)})`}
+                  </td>
+                  <td>{yesNo(claim.same_grounds)}</td>
+                  <td>{yesNo(claim.same_section)}</td>
                   <td className="mono">{money(claim.mistake_cost)}</td>
                   <td>{claimStatusLabels[claim.status]}</td>
                   <td className="mono">{modelCost(claim.cost)}</td>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   duration,
+  gradeText,
   modelCost,
   money,
   percent,
@@ -78,6 +79,7 @@ export function ScoreboardPage() {
                 <th scope="col">Status</th>
                 <th scope="col">Decision accuracy</th>
                 <th scope="col">Accuracy</th>
+                <th scope="col">Grade</th>
                 <th scope="col">Cost of mistakes</th>
                 <th scope="col">Straight through</th>
                 <th scope="col">Cost per claim</th>
@@ -114,6 +116,7 @@ export function ScoreboardPage() {
                     {percent(run.measures.decision_accuracy)}
                   </td>
                   <td className="mono">{percent(run.measures.accuracy)}</td>
+                  <td className="mono">{gradeText(run.measures.grade)}</td>
                   <td className="mono">
                     {money(run.measures.cost_of_mistakes)}
                   </td>

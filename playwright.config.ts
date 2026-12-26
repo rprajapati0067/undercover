@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 const backend = "http://127.0.0.1:8001";
-const auth = "http://127.0.0.1:8004";
+const outside = "http://127.0.0.1:8004"; // Supabase Auth and the judge
 
 export default defineConfig({
   testDir: "e2e",
@@ -16,8 +16,8 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: "node e2e/auth-standin.mjs",
-      url: `${auth}/health`,
+      command: "node e2e/outside-standin.mjs",
+      url: `${outside}/health`,
       reuseExistingServer: false,
     },
     {
@@ -27,7 +27,9 @@ export default defineConfig({
       env: {
         UNDERCOVER_DB: "e2e/test.db",
         UNDERCOVER_AGENT: "http://127.0.0.1:8003",
-        VITE_SUPABASE_URL: auth,
+        VITE_SUPABASE_URL: outside,
+        JUDGE_URL: outside,
+        OPENROUTER_API_KEY: "e2e",
       },
       reuseExistingServer: false,
     },
@@ -37,7 +39,7 @@ export default defineConfig({
       env: {
         UNDERCOVER_BACKEND: backend,
         UNDERCOVER_TEST: "1",
-        VITE_SUPABASE_URL: auth,
+        VITE_SUPABASE_URL: outside,
         VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_e2e",
       },
       reuseExistingServer: false,

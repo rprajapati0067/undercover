@@ -142,7 +142,9 @@ def test_the_scoreboard_lists_evaluations_newest_first(client):
         "straight_through",
         "cost_per_claim",
         "seconds_per_claim",
+        "grade",
         "seconds",
+        "judge_cost",
     }
     assert client.get(f"/api/evaluations/{create_run(client)}").status_code == 404
 
@@ -189,5 +191,7 @@ def test_the_measures_match_ones_worked_out_by_hand():
         "straight_through": pytest.approx(4 / 6),
         "cost_per_claim": pytest.approx(0.02),
         "seconds_per_claim": 30,
+        "grade": None,  # these rows have no grades
         "seconds": 95.0,
+        "judge_cost": 0.0,
     }

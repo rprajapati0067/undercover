@@ -111,7 +111,9 @@ export interface Measures {
   straight_through: number;
   cost_per_claim: number;
   seconds_per_claim: number;
+  grade: number | null;
   seconds: number;
+  judge_cost: number;
 }
 
 export interface ScoredClaim {
@@ -127,7 +129,21 @@ export interface ScoredClaim {
   mistake_cost: number;
   cost: number;
   seconds: number;
+  grade: number | null;
+  letter: string | null;
+  same_grounds: number | null;
+  same_section: number | null;
+  judge_cost: number;
 }
+
+// The judge's average grade from 0 (F) to 3 (A), or none when nothing was graded
+export const gradeText = (grade: number | null) =>
+  grade === null ? "Not graded" : `${grade.toFixed(2)} of 3`;
+
+export const yesNo = (probability: number | null) => {
+  if (probability === null) return "-";
+  return probability >= 0.5 ? "Yes" : "No";
+};
 
 type RunFields = Omit<
   Run,

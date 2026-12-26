@@ -21,7 +21,9 @@ const measures = {
   straight_through: 1,
   cost_per_claim: 0.012,
   seconds_per_claim: 40,
+  grade: 1.5,
   seconds: 95,
+  judge_cost: 0.0002,
 };
 
 const evaluationRun = {
@@ -54,6 +56,11 @@ const evaluation: Evaluation = {
       mistake_cost: 0,
       cost: 0.01,
       seconds: 30,
+      grade: 2.6,
+      letter: "A",
+      same_grounds: 0.9,
+      same_section: 0.7,
+      judge_cost: 0.0001,
     },
     {
       claim_id: "CLM-1102-E7",
@@ -68,6 +75,11 @@ const evaluation: Evaluation = {
       mistake_cost: 1500,
       cost: 0.014,
       seconds: 50,
+      grade: null,
+      letter: null,
+      same_grounds: null,
+      same_section: null,
+      judge_cost: 0,
     },
   ],
 };
@@ -133,6 +145,7 @@ it("lists the evaluations with their measures", async () => {
     "Finished",
     "50%",
     "50%",
+    "1.50 of 3",
     "$1,500.00",
     "100%",
     "$0.012",
@@ -160,6 +173,9 @@ it("shows an evaluation's claims with the misses marked", async () => {
     "Approved $800.00",
     "Declined",
     "Miss",
+    "Not graded",
+    "-",
+    "-",
     "$1,500.00",
     "Decided",
     "$0.014",
@@ -171,6 +187,10 @@ it("shows an evaluation's claims with the misses marked", async () => {
   expect(screen.getByText("Right").className).toContain("right");
   expect(screen.getByText("Miss").className).toContain("miss");
   expect(screen.getByLabelText("Measures").textContent).toContain("1m 35s");
+  expect(screen.getByLabelText("Measures").textContent).toContain("1.50 of 3");
+  expect(within(table).getAllByRole("row")[1].textContent).toContain(
+    "A (2.6)YesYes",
+  );
 });
 
 it("shows an unknown evaluation", async () => {

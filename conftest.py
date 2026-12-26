@@ -1,4 +1,5 @@
 import time
+from types import SimpleNamespace
 
 import jwt
 import pytest
@@ -9,7 +10,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from agent import backend_api, checkpoint, main
-from backend import auth
+from backend import auth, judge
 from backend.main import app
 from backend.seed import seed
 
@@ -39,6 +40,19 @@ def signed_in(name: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token(EMAILS[name])}"}
 
 
+def verdict(score=2.2, probabilities=None, grounds=0.9, section=0.8, cost=0.0001):
+    """A response from the judge, as the openrouter package returns it."""
+    probabilities = probabilities or {"0": 0.05, "1": 0.1, "2": 0.6, "3": 0.25}
+    return SimpleNamespace(
+        answers={
+            "grade": SimpleNamespace(score=score, probabilities=probabilities),
+            "same_grounds": SimpleNamespace(noul=grounds),
+            "same_section": SimpleNamespace(noul=section),
+        },
+        usage=SimpleNamespace(cost=cost),
+    )
+
+
 DANA = signed_in("dana")
 MARCUS = signed_in("marcus")
 USAGE = {"prompt_tokens": 1000, "completion_tokens": 100, "cost": 0.002}
@@ -51,6 +65,7 @@ def no_outside_services(monkeypatch):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("UNDERCOVER_AGENT", NO_AGENT)
     monkeypatch.setattr(auth, "signing_key", lambda _: SIGNING_KEY.public_key())
+    monkeypatch.setattr(judge, "decide", lambda state: verdict())
 
 
 @pytest.fixture
