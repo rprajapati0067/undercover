@@ -358,3 +358,12 @@ def test_only_a_senior_handler_starts_a_round_or_reviews(client):
     no_reason = {"decision": "reject", "reason": " "}
     assert client.post(path, json=no_reason, headers=DANA).status_code == 422
     assert client.post(path, json=review, headers=DANA).status_code == 503
+
+
+def test_the_chart_leaves_out_a_version_still_being_evaluated(client, scores):
+    round_id = new_round(client)["round_id"]
+    first_evaluations(client, round_id, scores)
+    version = propose_and_approve(client, round_id)
+    evaluate(client, round_id, version, "held_out", measures=OLD, table=scores)
+    chart = client.get("/api/improvement").json()["chart"]
+    assert [p["version"] for p in chart] == [1]

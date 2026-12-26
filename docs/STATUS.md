@@ -2,15 +2,14 @@
 
 The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) are built. The swarm (`docs/PLAN_SWARM.md`) is built: a dispatcher works the queue with up to 25 claim agents at once, started from the dashboard, and evaluations score the agent on copies of labelled claims on a scoreboard. Phases 1 to 5 are done. Phase 6's live runs were done at 3 and 5 claim agents at once. The N=25 runs are on hold because OpenRouter limits this account to 20 requests a minute. The Langfuse tag check waits for a new dispatch, because the fix that gives each claim its own trace came after the last one.
 
-## In progress: the improver and sign-in (`docs/PLAN_IMPROVE.md`)
+## Built last: the improver and sign-in (`docs/PLAN_IMPROVE.md`)
 
 - Phase 1 is built: handlers sign in with Supabase Auth (`backend/auth.py`, `dashboard/src/SignIn.tsx`). Starting a dispatch or an evaluation needs a signed-in handler, and a sign-off needs one who can approve over the limit (only Dana Whitfield). The sign-off records the signed-in handler. The end-to-end tests sign in through a stand-in for Supabase Auth (`e2e/outside-standin.mjs`).
 - Phase 2 is built: the claim agent's configuration in versions (`backend/configuration.py`), seeded as version 1 with recipe 1 and the first settings (`data/improvement.json`, `data/models.json`). Each run records its version, and the claim agent builds its prompt and model from it. The approval limit is a setting, stored on each decision. The Configuration page replaces Instructions, and a Settings page changes the settings (senior handlers only) and the appearance.
 - Phase 3 is built: the judge (`backend/judge.py`, Jev through OpenRouter's Decisions endpoint) grades each claim of an evaluation in parallel as it finishes (`backend/grading.py`), with the handlers' reasons and references now seeded. The scoreboard shows the average grade, and an evaluation's page each claim's grade with its two checks. The end-to-end tests use a stand-in for the judge in `e2e/outside-standin.mjs`, beside the one for Supabase Auth.
 - Phase 4 is built: the improver (`agent/improver.py`, with its client `agent/improver_api.py`) works a round at a time through the agent's service (`POST /api/rounds` and `POST /api/rounds/{id}/review`), pausing for a senior handler on each proposal. The backend (`backend/improvement.py`) keeps the rounds, the improver's view, each version's held-out scores, the spending limit checked before each claim, and the verdict by our rule (`backend/rule.py`). The Configuration page shows each version's held-out scores.
 - Phase 5 is built: the Improvement page (`#/improvement`) starts and stops rounds after a confirmation, shows the current round's stage as it happens and what it has spent, and lets a senior handler approve a proposal, or reject it with a reason for the improver. It lists the rounds with held-out scores before and after, the verdict and the cost, charts each version's held-out accuracy and grade, and shows the recipe's versions. A handler who can't review sees why.
-- Phase 6, so far: every page opens with the same header (title, a line on what it's for, a way back where there is one, and its actions on the right), numbers are right-aligned in every table, and the chart uses the brand's series colors. The documents are up to date.
-- Waiting for your setup: the live checks of the sign-in, the improvement rounds and a dispatch need `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD` in `.env`, the three handlers as Supabase Auth users with sign-ups turned off, and a credit limit on the OpenRouter key. Then one `npm run seed`, and the rounds and the dispatch are started from the dashboard.
+- Phase 6 is built: every page opens with the same header (title, a line on what it's for, a way back where there is one, and its actions on the right), numbers are right-aligned in every table, statuses are pills everywhere, and the chart uses the brand's series colors. The documents are up to date. The live runs are done (below), apart from Marcus's view of a held payout's page.
 
 ## Built
 
@@ -66,6 +65,17 @@ The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) 
 
 The agent and the judge need `OPENROUTER_API_KEY` in `.env`; sign-in needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, and the handlers' Supabase Auth users share `HANDLER_PASSWORD`. The agent traces to Langfuse with `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`. `DATABASE_URL` is Supabase's transaction pooler, port 6543.
 
+## Live runs, 26 December: sign-in and two improvement rounds
+
+- Sign-in: all three handlers sign in with Supabase Auth; the backend knows Dana as a senior handler, refuses Marcus's change of a setting and start of a round with 403, and anyone without a token with 401.
+- Dispatch 1, version 1 at 5 claim agents: all 25 claims in 4 minutes 24 seconds, $0.029; 17 approved, 5 declined, 3 referred. Dana signed off CLM-1008's $2,240 and it was paid 11 seconds later.
+- Version 1's held-out runs: 92% and 88% accuracy (one claim apart), grade 1.53 and 1.48, $0.0011 and 90 seconds a claim. On the evaluation set: 84%, grade 1.45.
+- Round 1 (recipe 1): the first change was rejected for giving no reason and long rules; the second, eight one-sentence checks, became version 2. Held-out 92%, grade 1.54: rolled back, as nothing improved by more than its noise. Recipe 2 approved. $0.180.
+- Round 2 (recipe 2): three targeted steps on proof of value, a delay's cause and a third claim became version 3. Held-out 94%, grade 1.58 (runs of 1.65 and 1.50), time up 12%: rolled back for the same reason. The first recipe ran its steps into one line and was rejected; recipe 3 approved. $0.091.
+- The rounds ran 25 claim agents at once with no rate limits. Each round's improver is one Langfuse session, `round-1` and `round-2`.
+- In all, $0.30: the dispatch, nine evaluations ($0.258 for the claim agents, $0.007 for the judge) and the improver ($0.006).
+- Fixed during the run: the improver proposed a change without its reason, which reached the handler; a proposal missing anything now goes back to the improver. The chart showed a version before its verdict; it now waits for the verdict.
+
 ## Live runs, 24 December
 
 - The first dispatch at 25 claim agents ran out of database connections. The session pooler (port 5432) allows 15 connections; the backend lost 4 mid-request and the checkpointer was refused. On the transaction pooler (port 6543), the same dispatch used at most 6 real connections and had no database errors.
@@ -78,7 +88,7 @@ The agent and the judge need `OPENROUTER_API_KEY` in `.env`; sign-in needs `VITE
 
 ## Known issues
 
-- OpenRouter limits this account to 20 requests a minute for GPT-6 Luna, so more than about 5 claim agents at once run into rate limits. Claims that run out of retries stay in progress for the next dispatch.
+- On 24 December OpenRouter limited this account to 20 requests a minute for GPT-6 Luna, so more than about 5 claim agents at once ran into rate limits. On 26 December the rounds ran 25 at once with none. If the limit returns, claims that run out of retries stay in progress for the next dispatch, and a round's evaluation finishes with fewer claims; set "claim agents at once" to 5 on the Settings page.
 - A sign-off is paid in 5 to 11 seconds, not always within five. Each round trip to Supabase takes about 180 ms from here, and carrying a claim on reads and writes its checkpoints several times.
 - After `kill -9` on the agent's service, `npm run dev` stops but the backend's reloader can keep running and hold port 8000. Stop it before `npm run dev` again, or the backend can't start.
 - A claim killed with `kill -9` loses the part of its Langfuse trace from before the kill, as the process can't flush it. The work itself carries on from the saved thread.

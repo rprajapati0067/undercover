@@ -360,7 +360,8 @@ def results(db: Connection, row: dict[str, Any]) -> dict[str, Any]:
 
 
 def chart(db: Connection) -> list[dict[str, Any]]:
-    """The held-out accuracy and grade of each version rounds have evaluated."""
+    """The held-out accuracy and grade of each version rounds have decided on,
+    leaving out one still being evaluated."""
     kept = {
         r["version_tried"]: r["kept"]
         for r in db.execute(select(rounds)).mappings()
@@ -368,14 +369,15 @@ def chart(db: Connection) -> list[dict[str, Any]]:
     }
     points = []
     for config in version_rows(db):
+        verdict = kept.get(config["version"], config["version"] == 1)
         scores = version_scores(db, config["version"])["held_out"]
-        if scores:
+        if scores and verdict is not None:
             points.append(
                 {
                     "version": config["version"],
                     "accuracy": scores["accuracy"],
                     "grade": scores["grade"],
-                    "kept": kept.get(config["version"], config["version"] == 1),
+                    "kept": verdict,
                 }
             )
     return points
