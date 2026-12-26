@@ -33,8 +33,7 @@ test("a dispatch played out through the API shows in the run panel", async ({
       concurrency: 3,
       set_name: null,
       tiny: false,
-      model: "openai/gpt-6-luna",
-      reasoning_effort: "low",
+      version: null,
     },
   });
   const { run_id } = (await run.json()) as { run_id: number };

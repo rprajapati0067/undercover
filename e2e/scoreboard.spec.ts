@@ -36,8 +36,7 @@ test("the scoreboard shows an evaluation played out through the API", async ({
       concurrency: 25,
       set_name: "evaluation",
       tiny: true,
-      model: "openai/gpt-6-luna",
-      reasoning_effort: "low",
+      version: null,
     },
   });
   const { run_id } = (await run.json()) as { run_id: number };

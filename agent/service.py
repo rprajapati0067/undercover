@@ -14,7 +14,7 @@ from agent import tracing
 from agent.backend_api import call
 from agent.checkpoint import checkpointer
 from agent.dispatcher import dispatch, resuming
-from agent.main import carry_on, model_settings
+from agent.main import carry_on
 
 MAX_AGENTS = 25
 BACKEND_WAIT = 60  # seconds to wait for the backend when both start together
@@ -65,10 +65,7 @@ def carry_on_traced(claim_id: str) -> None:
 def run_in_background(body: dict[str, Any]) -> None:
     """Create the run through the backend, work it, then let the next one start."""
     try:
-        name, effort = model_settings()
-        run = call(
-            "POST", "/api/runs", body | {"model": name, "reasoning_effort": effort}
-        )
+        run = call("POST", "/api/runs", body | {"version": None})
         for line in dispatch(run["run_id"], body["concurrency"]):
             print(line, flush=True)
     finally:

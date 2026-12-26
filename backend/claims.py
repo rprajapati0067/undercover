@@ -9,6 +9,7 @@ from sqlalchemy import Connection, RowMapping, insert, select, update
 
 from backend import agent_service
 from backend.auth import Senior
+from backend.configuration import approval_limit
 from backend.db import (
     Db,
     claims,
@@ -97,11 +98,6 @@ def summary(row: RowMapping) -> dict[str, Any]:
             "evaluation_id",
         )
     } | {"paid": bool(row["paid"])}
-
-
-def approval_limit(db: Connection) -> float:
-    """Return the payout above which a handler must sign off."""
-    return record(db, "company", "company")["payout_approval_limit"]
 
 
 def add(db: Connection, claim_id: str, kind: str, text: str) -> None:
@@ -219,13 +215,14 @@ def record_decision(claim_id: str, body: Decision, db: Db) -> dict[str, Any]:
     expect_status(row, "in_progress")
     if body.decision != "approve" and body.payout != 0:
         raise HTTPException(422, "Only an approval has a payout")
+    limit = approval_limit(db)
     if body.decision != "approve":
         status = "decided"
-    elif body.payout > approval_limit(db):
+    elif body.payout > limit:
         status = "awaiting_signoff"
     else:
         status = "in_progress"
-    change(db, claim_id, status=status, **body.model_dump())
+    change(db, claim_id, status=status, approval_limit=limit, **body.model_dump())
     return summary(find(db, claim_id))
 
 
@@ -239,7 +236,7 @@ def pay_claim(claim_id: str, body: Payment, db: Db) -> dict[str, Any]:
         raise HTTPException(409, f"The payout on {claim_id} is {row['payout']:.2f}")
     if row["paid"]:
         return summary(row)
-    if row["payout"] > approval_limit(db) and row["signed_off_by"] is None:
+    if row["payout"] > row["approval_limit"] and row["signed_off_by"] is None:
         raise HTTPException(409, f"{claim_id} waits for a handler's sign-off")
     change(db, claim_id, status="decided", paid=True, paid_at=now())
     return summary(find(db, claim_id))

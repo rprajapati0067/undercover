@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, func, insert, select, update
 
 from backend.agent_service import MAX_AGENTS
+from backend.configuration import configuration, current_version, effective
 from backend.db import (
     Db,
     answers,
@@ -28,8 +29,7 @@ class NewRun(BaseModel):
     concurrency: int = Field(ge=1, le=MAX_AGENTS)
     set_name: Literal["evaluation", "held_out"] | None
     tiny: bool
-    model: str
-    reasoning_effort: str
+    version: int | None  # None for the current version
 
 
 def find_run(db: Connection, run_id: int) -> dict[str, Any]:
@@ -190,8 +190,12 @@ def create_run(body: NewRun, db: Db) -> dict[str, Any]:
     running = db.execute(select(runs.c.run_id).where(runs.c.status == "running"))
     if running.first():
         raise HTTPException(409, "A dispatch or evaluation is already running")
+    config = effective(configuration(db, body.version or current_version(db)))
+    values = body.model_dump() | {
+        k: config[k] for k in ("version", "model", "reasoning_effort")
+    }
     run_id = db.execute(
-        insert(runs).values(**body.model_dump()).returning(runs.c.run_id)
+        insert(runs).values(**values).returning(runs.c.run_id)
     ).scalar_one()
     if body.set_name:
         copy_claims(db, run_id, body.set_name, body.tiny)

@@ -34,11 +34,6 @@ def test_read_section(client):
     assert client.get("/api/documents/other/sections/1").status_code == 422
 
 
-def test_get_instructions(client):
-    instructions = client.get("/api/instructions").json()
-    assert set(instructions) == {"claim"}
-
-
 def test_create_run(client):
     assert client.get("/api/runs/current").json() is None
     run = client.post("/api/runs", json=RUN | {"concurrency": 5}).json()
@@ -47,7 +42,11 @@ def test_create_run(client):
         5,
         "running",
     )
-    assert (run["model"], run["reasoning_effort"]) == ("stub", "none")
+    assert (run["version"], run["model"], run["reasoning_effort"]) == (
+        1,
+        "openai/gpt-6-luna",
+        "low",
+    )
     assert run["claims"] == []
     assert client.post("/api/runs", json=RUN | {"concurrency": 26}).status_code == 422
 

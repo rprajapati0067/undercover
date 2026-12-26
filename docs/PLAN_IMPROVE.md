@@ -222,7 +222,7 @@ New or changed operations. Each has an `operation_id`, a one-line docstring and 
 | `POST /api/claims/{id}/signoff` | `sign_off` (no body) | senior |
 | `POST /api/dispatches`, `POST /api/evaluations` | as now | signed in |
 | `GET /api/configurations` | `list_configurations` (versions with held-out scores and diffs) | open read |
-| `GET /api/configurations/{version}` | `get_configuration` (no scores) | open read |
+| `GET /api/claims/{id}/configuration` | `get_claim_configuration` (the claim's version, no scores) | open read |
 | `GET /api/settings`, `PUT /api/settings` | `get_settings`, `change_settings` | read open, change senior |
 | `GET /api/improvement` | `get_improvement` (current round, rounds, chart, recipes) | open read |
 | `POST /api/rounds`, `POST /api/rounds/{id}/stop`, `POST /api/rounds/{id}/review` | `start_round`, `stop_round`, `review_proposal` | senior |
@@ -248,17 +248,17 @@ No new commands. `npm run dev`, `npm run seed` and `npm run check` work as now. 
 
 ### Phase 2: the configuration's versions and the Settings page
 
-- [ ] Tables `configurations`, `recipes`, `settings` and `current`, seeded with version 1, recipe 1 and the first settings; `data/improvement.json` and `data/models.json`; `MODEL_NAME` read only in `backend/configuration.py`
-- [ ] Runs record their version; the claim agent builds its prompt and model from its run's version through `get_configuration`
-- [ ] The approval limit is a setting, stored on each decision
-- [ ] Tests:
+- [x] Tables `configurations`, `recipes`, `settings` and `current`, seeded with version 1, recipe 1 and the first settings; `data/improvement.json` and `data/models.json`; `MODEL_NAME` read only in `backend/configuration.py`
+- [x] Runs record their version; the claim agent builds its prompt and model from its run's version through `get_claim_configuration` (`GET /api/claims/{id}/configuration`: its run's version, or the current one), in place of a `get_configuration` by version, since the claim knows its run
+- [x] The approval limit is a setting, stored on each decision
+- [x] Tests:
   - a dispatch and an evaluation record their version
   - the claim agent works with a version's instructions and model on a stub model
   - a new approval limit applies to the next decision and not to one already recorded
   - a settings change by Marcus is refused (403), and by Dana is recorded with who and when
   - with `MODEL_NAME` set, it is the only model allowed, at `default` and price 0
-- [ ] The Configuration page replaces Instructions; the Settings page with the form, the read-only view, the models allowed and the appearance switch; the confirmation dialog before a change; Vitest for each
-- [ ] End-to-end: change a setting as Dana and see it, and switch the theme
+- [x] The Configuration page replaces Instructions; the Settings page with the form, the read-only view, the models allowed and the appearance switch; the confirmation dialog before a change; Vitest for each
+- [x] End-to-end: change a setting as Dana and see it, and switch the theme
 
 ### Phase 3: the judge
 

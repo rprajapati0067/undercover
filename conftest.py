@@ -18,6 +18,7 @@ OUTSIDE_KEYS = (
     "LANGFUSE_PUBLIC_KEY",
     "LANGFUSE_SECRET_KEY",
     "LANGFUSE_BASE_URL",
+    "MODEL_NAME",
 )
 NO_AGENT = "http://127.0.0.1:9"
 SIGNING_KEY = ec.generate_private_key(ec.SECP256R1())
@@ -66,8 +67,7 @@ RUN = {
     "concurrency": 3,
     "set_name": None,
     "tiny": False,
-    "model": "stub",
-    "reasoning_effort": "none",
+    "version": None,
 }
 
 

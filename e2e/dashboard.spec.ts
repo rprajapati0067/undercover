@@ -22,12 +22,11 @@ test("a claim page opens from the queue", async ({ page }) => {
   await expect(page.getByText("No decision yet.")).toBeVisible();
 });
 
-test("the instructions page shows the claim agent's instructions", async ({
+test("the configuration page shows version 1 of the instructions", async ({
   page,
 }) => {
-  await page.goto("/#/instructions");
-  await expect(
-    page.getByRole("heading", { name: "Working a claim" }),
-  ).toBeVisible();
-  await expect(page.getByText("Running the queue")).toHaveCount(0);
+  await page.goto("/#/configuration");
+  await expect(page.getByRole("heading", { name: "Version 1" })).toBeVisible();
+  await expect(page.getByText("Current", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("The instructions")).toContainText("UnderCover");
 });

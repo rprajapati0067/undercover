@@ -32,8 +32,7 @@ from agent.tracing import thread_config
 from backend.payout import Benefit, Line
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openai/gpt-6-luna"
-DEFAULT_EFFORT = "low"
+NO_EFFORT = "default"  # a model run with no reasoning effort set
 MODEL_TIMEOUT = 120
 RETRY_DELAY = 2.0
 MODEL_ATTEMPTS = 3
@@ -44,23 +43,22 @@ DOCUMENT_NAMES = {"wording": "Policy wording", "manual": "Claims manual"}
 Document = Literal["wording", "manual"]
 
 
-def model_settings() -> tuple[str, str]:
-    """Return the model and its reasoning effort: MODEL_NAME with none, or default."""
-    name = os.getenv("MODEL_NAME")
-    return (name, "none") if name else (DEFAULT_MODEL, DEFAULT_EFFORT)
-
-
-def model() -> ChatOpenAI:
-    """Return the model named in MODEL_NAME, or GPT-6 Luna by default."""
-    name, effort = model_settings()
+def model(config: dict[str, Any]) -> ChatOpenAI:
+    """Return the model a version of the configuration runs on."""
+    effort = config["reasoning_effort"]
     return ChatOpenAI(
-        model=name,
+        model=config["model"],
         base_url=OPENROUTER_BASE_URL,
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
-        reasoning_effort=None if effort == "none" else effort,
+        reasoning_effort=None if effort == NO_EFFORT else effort,
         timeout=MODEL_TIMEOUT,
         max_retries=0,
     )
+
+
+def configuration(claim_id: str) -> dict[str, Any]:
+    """The version of the configuration to work a claim with: its run's, or current."""
+    return call("GET", f"/api/claims/{claim_id}/configuration")
 
 
 def record_usage(claim_id: str, run_id: int | None, **usage: float) -> None:
@@ -132,11 +130,6 @@ def claim_tools(claim_id: str) -> list[BaseTool]:
     return [get_claim, list_sections, read_section, calculate_payout, record_decision]
 
 
-def instructions(name: str) -> str:
-    """Return one of the agent's instructions, such as the claim instructions."""
-    return call("GET", "/api/instructions")[name]
-
-
 def reply(result: dict[str, Any]) -> str:
     """Return the agent's final reply."""
     return result["messages"][-1].text
@@ -191,7 +184,9 @@ def after_outcome(state: ClaimState) -> str:
     return "pay" if state["status"] == "in_progress" else END
 
 
-def graph(claim_id: str, llm: BaseChatModel, run_id: int | None) -> CompiledStateGraph:
+def graph(
+    claim_id: str, llm: BaseChatModel, run_id: int | None, instructions: str
+) -> CompiledStateGraph:
     """Build the claim agent's graph for one claim, saving progress after every step;
     its model calls are recorded with the run."""
     tools = {t.name: t for t in claim_tools(claim_id)}
@@ -199,7 +194,7 @@ def graph(claim_id: str, llm: BaseChatModel, run_id: int | None) -> CompiledStat
 
     def agent(state: ClaimState) -> dict[str, Any]:
         """Call the model with the claim instructions and the work so far."""
-        system = SystemMessage(instructions("claim"))
+        system = SystemMessage(instructions)
         message = model_with_tools.invoke([system, *state["messages"]])
         usage = message.response_metadata["token_usage"]
         record_usage(
@@ -278,6 +273,14 @@ def graph(claim_id: str, llm: BaseChatModel, run_id: int | None) -> CompiledStat
     return builder.compile(checkpointer=checkpointer())
 
 
+def build(
+    claim_id: str, run_id: int | None, llm: BaseChatModel | None
+) -> CompiledStateGraph:
+    """The claim agent's graph for a claim, from the version it's worked with."""
+    config = configuration(claim_id)
+    return graph(claim_id, llm or model(config), run_id, config["instructions"])
+
+
 def work(
     agent: CompiledStateGraph,
     start: Any,
@@ -315,7 +318,7 @@ def run(
         "payout": 0.0,
         "status": "in_progress",
     }
-    agent = graph(claim_id, llm or model(), run_id)
+    agent = build(claim_id, run_id, llm)
     return reply(work(agent, start, thread_id, claim_id, run_id))
 
 
@@ -367,7 +370,7 @@ def carry_on(
     if claim["status"] != "in_progress":
         return report(claim)
     thread_id = claim["thread_id"]
-    agent = graph(claim_id, llm or model(), run_id)
+    agent = build(claim_id, run_id, llm)
     state = agent.get_state({"configurable": {"thread_id": thread_id}})
     try:
         if state.interrupts:

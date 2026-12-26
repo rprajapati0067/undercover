@@ -1,6 +1,5 @@
-"""The policy wording and the claims manual by section, and the instructions."""
+"""The policy wording and the claims manual by section."""
 
-from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -8,7 +7,6 @@ from fastapi import APIRouter, HTTPException
 from backend.seed import DATA
 
 router = APIRouter(prefix="/api")
-INSTRUCTIONS = Path(__file__).parent / "instructions"
 FILES = {"wording": "policy_wording.md", "manual": "claims_manual.md"}
 Document = Literal["wording", "manual"]
 
@@ -45,9 +43,3 @@ def read_section(document: Document, number: str) -> dict[str, str]:
         raise HTTPException(404, f"No section {number} in the {document}")
     title, text = SECTIONS[document][number]
     return {"document": document, "number": number, "title": title, "text": text}
-
-
-@router.get("/instructions", operation_id="get_instructions")
-def get_instructions() -> dict[str, str]:
-    """Get the claim agent's instructions."""
-    return {"claim": (INSTRUCTIONS / "claim.md").read_text(encoding="utf-8")}

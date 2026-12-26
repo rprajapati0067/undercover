@@ -151,8 +151,61 @@ export const setLabels = {
 
 export const percent = (share: number) => `${String(Math.round(share * 100))}%`;
 
-export interface Instructions {
-  claim: string;
+export interface DiffLine {
+  kind: "added" | "removed" | "same";
+  text: string;
+}
+
+export interface Configuration {
+  version: number;
+  instructions: string;
+  model: string;
+  reasoning_effort: string;
+  reason: string;
+  proposed_by: string;
+  round_id: number | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  created_at: string;
+  diff: DiffLine[];
+  model_before: string | null;
+  reasoning_effort_before: string | null;
+}
+
+export interface Configurations {
+  current: number;
+  model_name: string | null;
+  versions: Configuration[];
+}
+
+export interface Margins {
+  accuracy: number;
+  grade: number;
+  cost_per_claim: number;
+  seconds_per_claim: number;
+}
+
+export interface SettingsValues {
+  approval_limit: number;
+  objectives: { accuracy: number; grade: number };
+  noise: Margins;
+  tolerance: Margins;
+  spending_limit: number;
+  claim_agents: number;
+}
+
+export interface ModelAllowed {
+  model: string;
+  reasoning_efforts: string[];
+  input_price: number;
+  output_price: number;
+}
+
+export interface Settings extends SettingsValues {
+  settings_id: number;
+  changed_by: string;
+  changed_at: string;
+  models_allowed: ModelAllowed[];
 }
 
 export interface Handler {

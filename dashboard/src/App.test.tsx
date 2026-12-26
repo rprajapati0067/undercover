@@ -197,7 +197,6 @@ beforeEach(() => {
   responses = {
     "/api/claims": claims,
     "/api/runs/current": run,
-    "/api/instructions": { claim: "Work the claim." },
     "/api/claims/CLM-1003": detail("awaiting_signoff", {
       decision: "approve",
       payout: 1500,
@@ -442,20 +441,14 @@ it("shows an unknown claim", async () => {
   expect(await screen.findByText("No claim CLM-0000.")).toBeDefined();
 });
 
-it("shows the instructions, read only", async () => {
-  window.location.hash = "#/instructions";
-  render(<App />);
-  expect(await screen.findByText("Work the claim.")).toBeDefined();
-  expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.queryByRole("button", { name: /Sign off/ })).toBeNull();
-});
-
 it("follows the links between pages", async () => {
   render(<App />);
   await screen.findByRole("table", { name: "Claims queue" });
-  window.location.hash = "#/instructions";
+  window.location.hash = "#/scoreboard";
   window.dispatchEvent(new HashChangeEvent("hashchange"));
-  expect(await screen.findByText("Work the claim.")).toBeDefined();
+  expect(
+    await screen.findByRole("link", { name: "Scoreboard", current: "page" }),
+  ).toBeDefined();
 });
 
 it("shows an evaluation's copy with no sign-off", async () => {

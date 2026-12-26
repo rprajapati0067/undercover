@@ -10,13 +10,19 @@ from backend.db import (
     SCHEMA,
     answers,
     claims,
+    configurations,
+    current,
     engine,
     held_out_claims,
     metadata,
+    recipes,
     records,
+    settings,
 )
 
 DATA = Path(__file__).parent.parent / "data"
+INSTRUCTIONS = Path(__file__).parent / "instructions"
+FIRST_MODEL = {"model": "openai/gpt-6-luna", "reasoning_effort": "low"}
 RECORDS = {
     "policies": "policy_id",
     "customers": "customer_id",
@@ -35,6 +41,26 @@ ANSWERS = {"evaluation": "evals/decisions", "held_out": "evals/held_out_decision
 def oldest_first(name: str) -> list[dict[str, Any]]:
     """Claims from a file, oldest submitted first; the file's order breaks ties."""
     return sorted(load(name), key=lambda claim: claim["submitted_on"])
+
+
+def read(name: str) -> str:
+    """Read one of the instruction files beside the backend."""
+    return (INSTRUCTIONS / name).read_text(encoding="utf-8")
+
+
+def first_versions() -> dict[str, Any]:
+    """Version 1 of the configuration and the recipe, and the first settings."""
+    first = {"version": 1, "proposed_by": "seed"}
+    return {
+        "configuration": first
+        | FIRST_MODEL
+        | {"instructions": read("claim.md"), "reason": "The claim agent as built"},
+        "recipe": first | {"recipe": read("recipe.md"), "reason": "The lab's recipe"},
+        "settings": {
+            "approval_limit": load("company")["payout_approval_limit"],
+            **load("improvement"),
+        },
+    }
 
 
 def seed() -> None:
@@ -77,6 +103,15 @@ def seed() -> None:
                 }
                 for position, claim in enumerate(oldest_first("claims"))
             ],
+        )
+        first = first_versions()
+        db.execute(insert(configurations).values(first["configuration"]))
+        db.execute(insert(recipes).values(first["recipe"]))
+        db.execute(insert(current).values(name="configuration", version=1))
+        db.execute(
+            insert(settings).values(
+                data=json.dumps(first["settings"]), changed_by="seed"
+            )
         )
         db.execute(
             insert(held_out_claims),

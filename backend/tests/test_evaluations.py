@@ -86,7 +86,7 @@ def test_a_copy_cannot_be_signed_off(client):
 
 
 def test_an_evaluation_needs_a_set_and_a_dispatch_has_none(client):
-    body = {"concurrency": 3, "tiny": False, "model": "m", "reasoning_effort": "low"}
+    body = {"concurrency": 3, "tiny": False, "version": None}
     evaluation = body | {"kind": "evaluation", "set_name": None}
     dispatch = body | {"kind": "dispatch", "set_name": "held_out"}
     assert client.post("/api/runs", json=evaluation).status_code == 422
@@ -114,7 +114,7 @@ def test_an_evaluation_records_its_set_n_model_and_each_claim(client):
         True,
         5,
     )
-    assert (scored["model"], scored["reasoning_effort"]) == ("stub", "none")
+    assert (scored["version"], scored["model"]) == (1, "openai/gpt-6-luna")
     first = scored["claims"][0]
     assert (first["decision"], first["payout"], first["reason"]) == (
         "decline",

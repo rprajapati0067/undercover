@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { getJson, setAccessToken } from "./api";
 import { ClaimPage } from "./ClaimPage";
+import { ConfigurationPage } from "./ConfigurationPage";
 import { EvaluationPage } from "./EvaluationPage";
-import { InstructionsPage } from "./InstructionsPage";
 import { QueuePage } from "./QueuePage";
 import { ScoreboardPage } from "./ScoreboardPage";
+import { SettingsPage } from "./SettingsPage";
 import { HandlerContext, type SignedInHandler } from "./handler";
 import { SignIn } from "./SignIn";
 import { supabase } from "./supabase";
@@ -30,19 +31,22 @@ function Page({ hash }: Readonly<{ hash: string }>) {
   const evaluation = /^#\/scoreboard\/(\d+)$/.exec(hash);
   if (evaluation) return <EvaluationPage runId={evaluation[1]} />;
   if (hash === "#/scoreboard") return <ScoreboardPage />;
-  if (hash === "#/instructions") return <InstructionsPage />;
+  if (hash === "#/configuration") return <ConfigurationPage />;
+  if (hash === "#/settings") return <SettingsPage />;
   return <QueuePage />;
 }
 
 const PAGES = [
   ["#/", "Queue"],
   ["#/scoreboard", "Scoreboard"],
-  ["#/instructions", "Instructions"],
+  ["#/configuration", "Configuration"],
+  ["#/settings", "Settings"],
 ] as const;
 
 function current(hash: string) {
   if (hash.startsWith("#/scoreboard")) return "#/scoreboard";
-  return hash === "#/instructions" ? "#/instructions" : "#/";
+  const page = PAGES.find(([href]) => href !== "#/" && href === hash);
+  return page ? page[0] : "#/";
 }
 
 // The session's token: undefined while it loads, null when signed out

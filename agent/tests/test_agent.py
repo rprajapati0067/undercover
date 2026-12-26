@@ -1,8 +1,10 @@
 import pytest
 from langchain_core.messages import AIMessage
 from openai import APITimeoutError
+from sqlalchemy import insert, update
 
 from agent import main
+from backend.db import configurations, current, engine
 from conftest import DANA, StubModel, ask, create_run
 
 
@@ -44,7 +46,7 @@ def decline():
 
 
 def state(thread_id="thread-1"):
-    agent = main.graph("CLM-1001", StubModel(messages=iter([])), None)
+    agent = main.graph("CLM-1001", StubModel(messages=iter([])), None, "")
     return agent.get_state({"configurable": {"thread_id": thread_id}})
 
 
@@ -230,24 +232,25 @@ def test_model_error_is_retried(agent_backend, stub):
 
 
 def test_the_graph(agent_backend, stub):
-    mermaid = main.graph("CLM-1001", stub(), None).get_graph().draw_mermaid()
+    mermaid = main.graph("CLM-1001", stub(), None, "").get_graph().draw_mermaid()
     for edge in ("agent", "tools", "outcome", "signoff", "pay"):
         assert edge in mermaid
     assert "signoff --> pay" in mermaid
 
 
-def test_model_name(monkeypatch):
+def test_the_model_comes_from_the_version(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    monkeypatch.delenv("MODEL_NAME", raising=False)
-    default = main.model()
-    assert default.model_name == "openai/gpt-6-luna"
-    assert default.reasoning_effort == "low"
-    assert main.model_settings() == ("openai/gpt-6-luna", "low")
-    monkeypatch.setenv("MODEL_NAME", "openrouter/free")
-    chosen = main.model()
-    assert chosen.model_name == "openrouter/free"
-    assert chosen.reasoning_effort is None
-    assert main.model_settings() == ("openrouter/free", "none")
+    luna = main.model({"model": "openai/gpt-6-luna", "reasoning_effort": "low"})
+    assert (luna.model_name, luna.reasoning_effort) == ("openai/gpt-6-luna", "low")
+    free = main.model({"model": "openrouter/free", "reasoning_effort": "default"})
+    assert (free.model_name, free.reasoning_effort) == ("openrouter/free", None)
+
+
+def test_the_claim_agent_works_from_its_runs_version(agent_backend, stub):
+    config = main.configuration("CLM-1001")
+    assert (config["version"], config["model"]) == (1, "openai/gpt-6-luna")
+    assert "UnderCover" in config["instructions"]
+    assert set(config) == {"version", "instructions", "model", "reasoning_effort"}
 
 
 def test_a_malformed_tool_call_goes_back_to_the_model(agent_backend, stub):
@@ -261,4 +264,34 @@ def test_a_malformed_tool_call_goes_back_to_the_model(agent_backend, stub):
     first = steps(agent_backend)[0]["text"]
     assert first.startswith("read_section")
     assert "Refused: the tool's arguments are not valid" in first
+    assert claim(agent_backend)["decision"] == "decline"
+
+
+class Listening(StubModel):
+    """A stub model that keeps the system prompt of each call."""
+
+    heard: list[str] = []
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        self.heard.append(messages[0].content)
+        return super()._generate(messages, stop, run_manager, **kwargs)
+
+
+def test_the_claim_agent_works_with_its_versions_instructions(agent_backend):
+    with engine().begin() as db:
+        db.execute(
+            insert(configurations).values(
+                version=2,
+                instructions="Version two: decide by the wording.",
+                model="openai/gpt-6-luna",
+                reasoning_effort="medium",
+                reason="Test",
+                proposed_by="improver",
+            )
+        )
+        db.execute(update(current).values(version=2))
+    start(agent_backend)
+    llm = Listening(messages=iter([decline(), "Declined."]), heard=[])
+    main.run("CLM-1001", "thread-1", create_run(agent_backend), llm)
+    assert llm.heard == ["Version two: decide by the wording."] * 2
     assert claim(agent_backend)["decision"] == "decline"

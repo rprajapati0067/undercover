@@ -62,6 +62,7 @@ claims = Table(
     Column("error", Text),
     Column("copy_of", String),  # an evaluation's copy: the claim it copies
     Column("evaluation_id", Integer),  # and its evaluation; never in the queue
+    Column("approval_limit", Float),  # the limit in force when it was decided
 )
 
 records = Table(
@@ -93,6 +94,7 @@ runs = Table(
     Column("tiny", Boolean, nullable=False),
     Column("model", String, nullable=False),
     Column("reasoning_effort", String, nullable=False),
+    Column("version", Integer, nullable=False),  # the configuration it used
     Column("started_at", String, nullable=False, default=instant),
     Column("finished_at", String),
 )
@@ -134,6 +136,51 @@ usage = Table(
     Column("cost", Float, nullable=False),
     Column("seconds", Float, nullable=False),
     Column("created_at", String, nullable=False, default=now),
+)
+
+
+configurations = Table(  # the claim agent's configuration, in versions
+    "configurations",
+    metadata,
+    Column("version", Integer, primary_key=True),
+    Column("instructions", Text, nullable=False),
+    Column("model", String, nullable=False),
+    Column("reasoning_effort", String, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("proposed_by", String, nullable=False),
+    Column("round_id", Integer),
+    Column("approved_by", String),
+    Column("approved_at", String),
+    Column("created_at", String, nullable=False, default=now),
+)
+
+recipes = Table(  # the improver's recipe, in versions
+    "recipes",
+    metadata,
+    Column("version", Integer, primary_key=True),
+    Column("recipe", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("proposed_by", String, nullable=False),
+    Column("round_id", Integer),
+    Column("approved_by", String),
+    Column("approved_at", String),
+    Column("created_at", String, nullable=False, default=now),
+)
+
+settings = Table(  # one row for each change; the newest is in force
+    "settings",
+    metadata,
+    Column("settings_id", Integer, primary_key=True, autoincrement=True),
+    Column("data", Text, nullable=False),
+    Column("changed_by", String, nullable=False),
+    Column("changed_at", String, nullable=False, default=now),
+)
+
+current = Table(  # which version of the configuration is in use
+    "current",
+    metadata,
+    Column("name", String, primary_key=True),
+    Column("version", Integer, nullable=False),
 )
 
 

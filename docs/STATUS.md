@@ -4,7 +4,9 @@ The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) 
 
 ## In progress: the improver and sign-in (`docs/PLAN_IMPROVE.md`)
 
-- Phase 1 is built: handlers sign in with Supabase Auth (`backend/auth.py`, `dashboard/src/SignIn.tsx`). Starting a dispatch or an evaluation needs a signed-in handler, and a sign-off needs one who can approve over the limit (only Dana Whitfield). The sign-off records the signed-in handler. The end-to-end tests sign in through a stand-in for Supabase Auth (`e2e/auth-standin.mjs`). The live check waits for `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD` in `.env`.
+- Phase 1 is built: handlers sign in with Supabase Auth (`backend/auth.py`, `dashboard/src/SignIn.tsx`). Starting a dispatch or an evaluation needs a signed-in handler, and a sign-off needs one who can approve over the limit (only Dana Whitfield). The sign-off records the signed-in handler. The end-to-end tests sign in through a stand-in for Supabase Auth (`e2e/auth-standin.mjs`). 
+- Phase 2 is built: the claim agent's configuration in versions (`backend/configuration.py`), seeded as version 1 with recipe 1 and the first settings (`data/improvement.json`, `data/models.json`). Each run records its version, and the claim agent builds its prompt and model from it. The approval limit is a setting, stored on each decision. The Configuration page replaces Instructions, and a Settings page changes the settings (senior handlers only) and the appearance.
+- The live check of the sign-in waits for `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `HANDLER_PASSWORD` in `.env`.
 
 ## Built
 

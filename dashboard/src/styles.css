@@ -16,7 +16,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --page: #04232e;
     --panel: #000000;
     --ink: var(--sea-mist);
@@ -24,6 +24,20 @@
     --link: #5ff0c8;
     --row: #0f2f3a;
   }
+}
+
+:root[data-theme="dark"] {
+  --page: #04232e;
+  --panel: #000000;
+  --ink: var(--sea-mist);
+  --muted: #93aab1;
+  --link: #5ff0c8;
+  --row: #0f2f3a;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 * {
@@ -454,4 +468,164 @@ button.secondary {
 
 .signin .brand {
   margin: 0;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  margin: 0.5rem 0 1.25rem;
+}
+
+.page-header h1 {
+  margin-bottom: 0.25rem;
+}
+
+.page-header p {
+  margin: 0;
+  max-width: 48rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+th.number,
+td.number {
+  text-align: right;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.facts dt {
+  font-weight: 600;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+tr[aria-current="true"] td {
+  font-weight: 600;
+}
+
+.diff {
+  margin: 0;
+}
+
+.diff figcaption {
+  margin-bottom: 0.4rem;
+}
+
+.diff pre {
+  margin: 0;
+  padding: 0.75rem 0;
+  border-radius: 8px;
+  background: var(--page);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+.diff-line {
+  display: block;
+  padding: 0 0.75rem;
+}
+
+.diff-mark {
+  display: inline-block;
+  width: 1.25rem;
+  font-weight: 700;
+}
+
+.diff-added {
+  background: color-mix(in srgb, var(--sea-green) 28%, transparent);
+}
+
+.diff-removed {
+  background: color-mix(in srgb, var(--raspberry) 24%, transparent);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--raspberry) 70%, transparent);
+}
+
+.diff-same {
+  color: var(--muted);
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--midnight) 55%, transparent);
+  z-index: 10;
+}
+
+.dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  margin: 0;
+}
+
+.dialog-actions,
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.settings fieldset {
+  border: none;
+  padding: 0;
+  margin: 0 0 1.5rem;
+}
+
+.settings legend {
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin-bottom: 0.6rem;
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(12rem, 18rem) 1fr;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.35rem 0;
+}
+
+.setting-input {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.settings input[type="number"] {
+  width: 7rem;
+  text-align: right;
+  border-radius: 6px;
+  border: 1px solid var(--muted);
+  background: var(--page);
+  color: var(--ink);
+  padding: 0.3rem 0.5rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
 }
