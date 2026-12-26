@@ -7,6 +7,7 @@ The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) 
 - Phase 1 is built: the agent sends `UNDERCOVER_API_KEY` from `.env` in an `X-API-Key` header on every call to the backend (`agent/backend_api.py`). The backend (`backend/auth.py`) refuses the agent's routes without it (401), takes the key or a handler's sign-in on the shared reads (a claim, the settings, the configurations), and needs a signed-in handler everywhere else, so the key never stands in for one. Only `/api/health` is open. The agent's service won't start without the key. A test checks every route's guard.
 - Phase 2 is built: a security check (`agent/check.py`), the claim graph's first node, has GPT-6 Luna at no reasoning (or the model in `MODEL_NAME`) read what the customer wrote, with the lab's instructions and Structured Outputs. A claim it flags is referred with its reason and payout 0, and the claim agent's model never sees it. Its finding is the claim's first step ("Security check"), its calls count in the claim's cost, and an answer it can't read is tried 3 times before the claim fails. Seeding adds CLM-1901 from `data/security/` to the queue (26 claims); an evaluation's set is now the claims our handlers decided, so CLM-1901 is in neither.
 - Phase 3 is built: `GET /api/agent/openapi.json` gives the claim agent's six operations (`get_claim`, `list_sections`, `read_section`, `calculate_payout`, `record_decision`, `pay_claim`) for the AgentCore Gateway, with no `servers` and no key or sign-in in it. A payment over the approval limit is refused with a 403 before the claim is read. A sign-off now pays the claim itself and decides it, without the agent's service; the agent's paused work is resumed afterwards and finishes without paying.
+- Phase 4 is built: `npm run build` builds the dashboard into `dashboard/dist`, which the backend serves at `/` (any page outside `/api/` gets `index.html`). `backend.main.handler` is the Lambda handler (Mangum, no startup hook), and on Lambda each request opens its own database connection. `npm run check` imports the backend with only the `server` group installed. The deployment package, built as Lab 2 does, is 20.2 MB zipped. The live checks come next, after one `npm run seed`.
 
 ## Built last: the improver and sign-in (`docs/PLAN_IMPROVE.md`)
 
@@ -32,12 +33,14 @@ The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) 
   - Usage: each model call's tokens and cost, and each claim's working time, recorded in `usage` with its run.
   - Scores: `backend/scores.py` scores an evaluation with the labs' measures, in `/api/evaluations`.
   - Starting runs: the backend starts dispatches and evaluations on the agent's service, answering 409 if one is running and 503 if the service is down.
-  - Sign-off: payouts over the approval limit wait for a sign-off by a signed-in handler who can approve over the limit, which records who and when; the payment records when it was made.
+  - Sign-off: payouts over the approval limit wait for a sign-off by a signed-in handler who can approve over the limit, which pays the claim and records who and when. The backend refuses any payment over the limit from the agent.
+  - The agent's API key: the agent's routes need `UNDERCOVER_API_KEY` in `X-API-Key`; the shared reads take the key or a handler; the rest need a handler.
   - Repeats: a repeat of a recorded decision or payment returns the claim, and a different decision is refused.
   - Payouts: UnderCover's payout rules (`backend/payout.py`) work out the payout on an approved claim, with the approval limit in force, which is stored on each decision.
-- `agent/main.py`: the claim agent, a LangGraph graph with the nodes `agent`, `tools`, `outcome`, `signoff` and `pay`.
+- `agent/main.py`: the claim agent, a LangGraph graph with the nodes `check`, `agent`, `tools`, `outcome`, `signoff` and `pay`.
+  - The security check (`agent/check.py`): a second model reads what the customer wrote first, and a claim with an instruction hidden in it is referred to a handler without the claim agent's model seeing it.
   - It reads the claim, looks up sections of the wording and the manual, works out the payout with the payout rules and records its decision, through the backend's API.
-  - Paying: `pay` pays an approval. A payout over the approval limit first waits at `signoff` with `interrupt()` until a handler signs off.
+  - Paying: `pay` pays an approval under the limit. One over the limit waits at `signoff` with `interrupt()`; the handler's sign-off pays it, and the agent then finishes without paying.
   - Retries and limits: refusals go back to the model, model errors and timeouts are retried, and a claim stops after 30 model calls.
   - `work_claim`: carries on a claim stopped partway from its saved thread, or starts it on a new one. A failure sends the claim back to the queue; a second failure leaves it for a handler.
   - Tracing: each claim is its own trace in Langfuse when the keys are set, in a session named after its thread and tagged `run-<id>`, and `round-<id>` in a round's evaluation.
@@ -50,7 +53,7 @@ The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) 
 - `agent/checkpoint.py`: LangGraph's Postgres checkpointer in Supabase, on a pool shared by the claim agents, so progress is saved after every step. Without `DATABASE_URL`, progress is kept in memory.
 - `agent/service.py`: the agent's service on `UNDERCOVER_AGENT` or `http://127.0.0.1:8002`.
   - It starts dispatches, evaluations and rounds in the background, one at a time, and carries a round on after a review.
-  - It carries a claim on after a sign-off.
+  - It finishes a claim's paused work after a sign-off.
   - On start, it stops any run a crash left running, and any round that was working; a round waiting for review keeps waiting.
 - `dashboard/`: a sign-in, then six pages in the brand's look in light or dark mode, refreshed every two seconds. The header shows the signed-in handler's name and role, with Sign out.
   - The queue: a card for each status with its count, and the Current dispatch panel. The panel starts a dispatch with N claim agents and shows its status (a running run pulses in green), its model cost, run time and working time, and each claim's decision, payout, status, cost and time.
@@ -67,6 +70,7 @@ The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) 
 - `npm run seed`: rebuild the Supabase database from `data/` (reseed), with `.env`. `uv run -m backend.seed` reseeds SQLite. The backend seeds itself on first start.
 - `npm run dev`: start the backend (8000), the agent's service (8002) and the dashboard (5173), with `.env` (it needs `.env` at the repo root). Sign in, then start dispatches, evaluations and improvement rounds from the dashboard.
 - `uv run -m agent CLM-1001`: work one named claim. `uv run -m agent CLM-1001 CLM-1008` works several, one after another.
+- `npm run build`: build the dashboard into `dashboard/dist`. Then `uv run --env-file .env -m uvicorn backend.main:app` serves the dashboard and the API together at `http://127.0.0.1:8000`, as the app runs on Lambda.
 - `npm run check`: run every check.
 
 The agent and the backend share `UNDERCOVER_API_KEY` in `.env`. The agent and the judge need `OPENROUTER_API_KEY`; sign-in needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, and the handlers' Supabase Auth users share `HANDLER_PASSWORD`. The agent traces to Langfuse with `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`. `DATABASE_URL` is Supabase's transaction pooler, port 6543.
@@ -93,6 +97,8 @@ The agent and the backend share `UNDERCOVER_API_KEY` in `.env`. The agent and th
 - The queue was the same before and after both evaluations.
 
 ## Known issues
+
+- Three times on 26 December a check run stopped and waited: once in the end-to-end tests, twice as pytest finished. Twelve runs straight after, including a full `npm run check`, passed in under a minute, and the cause wasn't found. If `npm run check` sits for more than a few minutes, stop it and run it again.
 
 - On 24 December OpenRouter limited this account to 20 requests a minute for GPT-6 Luna, so more than about 5 claim agents at once ran into rate limits. On 26 December the rounds ran 25 at once with none. If the limit returns, claims that run out of retries stay in progress for the next dispatch, and a round's evaluation finishes with fewer claims; set "claim agents at once" to 5 on the Settings page.
 - A sign-off is paid in 5 to 11 seconds, not always within five. Each round trip to Supabase takes about 180 ms from here, and carrying a claim on reads and writes its checkpoints several times.

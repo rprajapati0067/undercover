@@ -3,9 +3,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig(({ command }) => ({
   plugins: [react()],
-  // .env at the repo root for npm run dev only; the tests set their own values
+  // .env at the repo root for npm run dev and npm run build, which without one
+  // takes the VITE_ values from the environment; the tests set their own values
   envDir:
-    command === "serve" && !process.env.VITEST && !process.env.UNDERCOVER_TEST
+    command === "build" || (!process.env.VITEST && !process.env.UNDERCOVER_TEST)
       ? ".."
       : ".",
   server: {

@@ -4,10 +4,17 @@ import copy
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from mangum import Mangum
 from sqlalchemy import inspect, select
+from starlette.exceptions import HTTPException
+from starlette.responses import Response
+from starlette.staticfiles import StaticFiles
+from starlette.status import HTTP_404_NOT_FOUND
+from starlette.types import Scope
 
 from backend import (
     agent_service,
@@ -91,3 +98,30 @@ def get_agent_api() -> dict[str, Any]:
     document["info"]["title"] = "UnderCover for the claim agent"
     document["paths"] = {path: ops for path, ops in paths.items() if ops}
     return document
+
+
+DASHBOARD = Path(__file__).parent.parent / "dashboard" / "dist"  # npm run build
+
+
+class Dashboard(StaticFiles):
+    """The dashboard's build: each file at its own path, and index.html for any
+    other path outside /api/, so a page loads on a refresh. An unknown /api/ path
+    gets the API's 404, as does every path when there is no build."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        """Serve a file of the build, or index.html in its place."""
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(HTTP_404_NOT_FOUND)
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as error:
+            if error.status_code != HTTP_404_NOT_FOUND:
+                raise
+            return await super().get_response("index.html", scope)
+
+
+# After every API route, so the dashboard never hides one
+app.mount("/", Dashboard(directory=DASHBOARD, html=True, check_dir=False))
+
+# For AWS Lambda; with no startup hook, nothing seeds the database there
+handler = Mangum(app, lifespan="off")

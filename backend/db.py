@@ -23,6 +23,7 @@ from sqlalchemy import (
     create_engine,
     select,
 )
+from sqlalchemy.pool import NullPool
 
 SCHEMA = "undercover"
 POOL_SIZE = 8  # the transaction pooler shares a few real connections among them
@@ -248,13 +249,18 @@ def database_url() -> str:
 
 @cache
 def engine_for(url: str) -> Engine:
-    """Make the engine for a URL once, with our schema and a small pool on Postgres."""
+    """Make the engine for a URL once, with our schema and a small pool on Postgres,
+    or no pool on Lambda."""
     if url.startswith("sqlite"):
         return create_engine(url)
+    # the transaction pooler can't keep prepared statements between transactions
+    connect_args = {"options": f"-c search_path={SCHEMA}", "prepare_threshold": None}
+    if os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        # Lambda runs a copy for each request at once: a connection per request
+        return create_engine(url, connect_args=connect_args, poolclass=NullPool)
     return create_engine(
         url,
-        # the transaction pooler can't keep prepared statements between transactions
-        connect_args={"options": f"-c search_path={SCHEMA}", "prepare_threshold": None},
+        connect_args=connect_args,
         pool_size=POOL_SIZE,
         max_overflow=0,
         pool_timeout=POOL_WAIT,

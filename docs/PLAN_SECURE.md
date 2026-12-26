@@ -145,13 +145,13 @@ The live checks for every step come at the end, after one `npm run seed`, as the
 
 ### Phase 4: ready for Lambda
 
-- [ ] `npm run build` writes `dashboard/dist` with no warnings, with and without a `.env` (with the two values in the environment instead)
-- [ ] A test calls the Lambda handler with a Function URL event for `/api/health` and gets 200; with a stand-in build it gets `index.html` for `/` and for a dashboard page, and an unknown `/api/` path still gets a 404 in JSON
-- [ ] A test with `AWS_LAMBDA_FUNCTION_NAME` set finds `NullPool` and prepared statements off
-- [ ] The server-group import check passes inside `npm run check`
-- [ ] The deployment package, built in the scratchpad with Linux packages for Python 3.12 as Lab 2 does, is under 50 MB zipped. I report its size. Nothing touches AWS
-- [ ] `docs/TECH_STACK.md` has the Deployment section; SPEC, PROCESS, STATUS and `data/README.md` describe the product as it now is
-- [ ] `npm run check` passes with `.env` moved aside; committed
+- [x] `npm run build` writes `dashboard/dist` with no warnings, with and without a `.env` (with the two values in the environment instead)
+- [x] A test calls the Lambda handler with a Function URL event for `/api/health` and gets 200; with a stand-in build it gets `index.html` for `/` and for a dashboard page, and an unknown `/api/` path still gets a 404 in JSON
+- [x] A test with `AWS_LAMBDA_FUNCTION_NAME` set finds `NullPool` and prepared statements off
+- [x] The server-group import check passes inside `npm run check`
+- [x] The deployment package, built in the scratchpad with Linux packages for Python 3.12 as Lab 2 does, is under 50 MB zipped. I report its size. Nothing touches AWS. 20.2 MB zipped, 72.3 MB unzipped. As Lab 2 packs all of `data/`, it includes `data/evals/`, which no route serves and nothing reads on Lambda
+- [x] `docs/TECH_STACK.md` has the Deployment section; SPEC, PROCESS, STATUS and `data/README.md` describe the product as it now is
+- [x] `npm run check` passes with `.env` moved aside; committed
 
 ### After Phase 4: the live checks
 

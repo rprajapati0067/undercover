@@ -1,14 +1,14 @@
 # Process
 
-`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run dev` starts the backend, the agent's service and the dashboard, passing them `.env` from the repo root, so they use Supabase and Langfuse. `npm run seed` reseeds Supabase.
+`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run dev` starts the backend, the agent's service and the dashboard, passing them `.env` from the repo root, so they use Supabase and Langfuse. `npm run seed` reseeds Supabase. `npm run build` builds the dashboard into `dashboard/dist`, which the backend then serves at `/`.
 
 `npm run check` runs every check:
 
-- Python: ruff (lint and format), pyright, and pytest with 80% coverage
+- Python: ruff (lint and format), pyright, pytest with 80% coverage, and an import of the backend with only the `server` group installed, in a temporary environment
 - TypeScript: ESLint, Prettier, tsc, and vitest with 80% coverage
 - Playwright end-to-end tests, with a stand-in for the agent's service on port 8003 and one for Supabase Auth and the judge on port 8004
 
-`npm run check` never reads `.env`: it needs no Supabase, Langfuse or OpenRouter, and runs on SQLite, stub models and a stub judge. The tests sign tokens with a key of their own and never call Supabase Auth.
+`npm run check` never reads `.env`: it needs no Supabase, Langfuse or OpenRouter, and runs on SQLite, stub models and a stub judge. The tests sign tokens with a key of their own and never call Supabase Auth, and give the backend an API key of their own.
 
 A live trial runs on the real model with `npm run dev`: reseed with `npm run seed`, then start a dispatch or an evaluation from the dashboard with the number of claim agents to run at once. These runs replace the old five-claim cap. While OpenRouter limits the account to 20 requests a minute, keep to 3 to 5 claim agents at once, and set "claim agents at once" for rounds to 5 on the Settings page. Improvement rounds are started from the Improvement page by a senior handler, and each is capped by its spending limit.
 
