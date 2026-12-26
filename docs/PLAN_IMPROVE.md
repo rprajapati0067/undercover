@@ -244,7 +244,7 @@ No new commands. `npm run dev`, `npm run seed` and `npm run check` work as now. 
 - [x] Dashboard: the sign-in form, the session, the header with name and Sign out, and the token on every request; the sign-off uses the signed-in handler, and Marcus sees why he can't sign off
 - [x] Vitest: the sign-in form, sign out, and the sign-off shown or explained by role
 - [x] `e2e/auth-standin.mjs`; every spec signs in; `npm run check` green with `.env` moved aside
-- [ ] Live, once your setup is done: with `npm run dev`, signing in as Dana through the Playwright MCP server shows her name in the header, and `curl -X POST /api/dispatches` with no token gets 401
+- [x] Live, once your setup is done: with `npm run dev`, signing in as Dana through the Playwright MCP server shows her name in the header, and `curl -X POST /api/dispatches` with no token gets 401. Done on 26 December with real Supabase tokens through the API (there's no Playwright MCP server in this session): all three handlers sign in, `/api/me` gives Dana as a Senior Claims Handler who can approve over the limit, a dispatch with no token gets 401, and Marcus gets 403 changing a setting or starting a round. You sign in on the dashboard yourself for the rounds
 
 ### Phase 2: the configuration's versions and the Settings page
 

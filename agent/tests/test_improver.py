@@ -303,3 +303,16 @@ def test_the_improver_runs_on_luna_at_medium_unless_model_name_is_set(monkeypatc
     assert luna.model_kwargs == {"parallel_tool_calls": False}
     free = improver.model("openrouter/free")
     assert (free.model_name, free.reasoning_effort) == ("openrouter/free", None)
+
+
+def test_a_proposal_without_its_reason_goes_back_without_an_interrupt(rounds):
+    client, _, _ = rounds
+    round_id = start(client)
+    no_reason = {k: v for k, v in CHANGE.items() if k != "reason"}
+    llm = model(call("propose_change", **no_reason), call("propose_change", **CHANGE))
+    told = improver.first_stretch(round_id, llm)
+    assert told == f"Round {round_id} waits for a handler to review a change"
+    answer = [m for m in llm.seen[1] if isinstance(m, ToolMessage)][-1]
+    assert answer.text == "Give reason too, then propose it again."
+    proposal = client.get("/api/improvement").json()["round"]["proposal"]
+    assert proposal["args"]["reason"] == CHANGE["reason"]

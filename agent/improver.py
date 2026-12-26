@@ -36,6 +36,10 @@ MODEL_CALLS = 30  # in a round, as the claim agent's are for a claim
 SET_SIZE = 25  # claims in each labelled set
 TRIED_EVALUATIONS = ["evaluation", "held_out", "held_out"]
 PROPOSALS = {"propose_change": "change", "propose_recipe": "recipe"}
+NEEDS = {  # what each proposal must give before a handler sees it
+    "propose_change": ("instructions", "model", "reasoning_effort", "reason"),
+    "propose_recipe": ("recipe", "reason"),
+}
 START = "Please carry out one round of your recipe."
 
 
@@ -168,8 +172,9 @@ def round_tools(round_id: int, claims_llm: BaseChatModel | None) -> list[BaseToo
 
 class RoundGuard(AgentMiddleware):
     """Keeps the improver inside its round: it stops when the round is stopped,
-    records the cost of each model call, and sends a proposal outside the models
-    allowed straight back, so no handler sees it."""
+    records the cost of each model call, and sends a proposal that leaves
+    something out, or is outside the models allowed, straight back, so no handler
+    sees it."""
 
     def __init__(self, round_id: int) -> None:
         super().__init__()
@@ -184,7 +189,7 @@ class RoundGuard(AgentMiddleware):
 
     @hook_config(can_jump_to=["model"])
     def after_model(self, state: Any, runtime: Any) -> dict[str, Any] | None:
-        """Record the call's cost, and refuse a change outside the models allowed."""
+        """Record the call's cost, and refuse an incomplete or disallowed proposal."""
         message: AIMessage = state["messages"][-1]
         usage = message.response_metadata.get("token_usage", {})
         api.record_usage(
@@ -195,23 +200,31 @@ class RoundGuard(AgentMiddleware):
                 "cost": usage.get("cost", 0.0),
             },
         )
+        refused = [
+            ToolMessage(why, tool_call_id=c["id"], status="error")
+            for c in message.tool_calls
+            if (why := self.refusal(c["name"], c["args"]))
+        ]
+        return {"messages": refused, "jump_to": "model"} if refused else None
+
+    @staticmethod
+    def refusal(name: str, args: dict[str, Any]) -> str | None:
+        """Why a proposal can't go to a handler, or None if it can."""
+        missing = [k for k in NEEDS.get(name, ()) if not str(args.get(k, "")).strip()]
+        if missing:
+            return f"Give {', '.join(missing)} too, then propose it again."
+        if name != "propose_change":
+            return None
         allowed = {
             m["model"]: m["reasoning_efforts"]
             for m in call("GET", "/api/settings")["models_allowed"]
         }
-        refused = [
-            ToolMessage(
-                f"{c['args'].get('model')} at {c['args'].get('reasoning_effort')} "
-                "isn't allowed. Choose from the models allowed.",
-                tool_call_id=c["id"],
-                status="error",
+        if args["reasoning_effort"] not in allowed.get(args["model"], []):
+            return (
+                f"{args['model']} at {args['reasoning_effort']} isn't allowed. "
+                "Choose from the models allowed."
             )
-            for c in message.tool_calls
-            if c["name"] == "propose_change"
-            and c["args"].get("reasoning_effort")
-            not in allowed.get(c["args"].get("model"), [])
-        ]
-        return {"messages": refused, "jump_to": "model"} if refused else None
+        return None
 
 
 def build(
