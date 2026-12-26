@@ -2,7 +2,7 @@ from itertools import count
 
 from agent import main
 from backend.db import engine, usage
-from conftest import USAGE, ask, create_run
+from conftest import DANA, USAGE, ask, create_run
 
 
 def rows(claim_id="CLM-1001"):
@@ -61,7 +61,7 @@ def test_work_time_leaves_out_the_wait_for_a_sign_off(agent_backend, stub, monke
     main.work_claim("CLM-1001", run_id, stub(approve(1500), "Approved."))
     for _ in range(3600):  # an hour passes before the handler signs off
         next(ticks)
-    agent_backend.post("/api/claims/CLM-1001/signoff", json={"handler_id": "HND-01"})
+    agent_backend.post("/api/claims/CLM-1001/signoff", headers=DANA)
     main.carry_on("CLM-1001", None, stub())
     worked = [row for row in rows() if row["seconds"]]
     assert [(row["run_id"], row["seconds"]) for row in worked] == [

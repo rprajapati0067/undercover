@@ -160,17 +160,34 @@ export interface Handler {
   name: string;
 }
 
+let accessToken: string | null = null;
+
+// The signed-in handler's token, sent with every request
+export function setAccessToken(token: string | null) {
+  accessToken = token;
+}
+
+function headers(): Record<string, string> {
+  const sent: Record<string, string> = { "Content-Type": "application/json" };
+  if (accessToken) sent.Authorization = `Bearer ${accessToken}`;
+  return sent;
+}
+
 export async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(path);
+  const response = await fetch(path, { headers: headers() });
   if (!response.ok)
     throw new Error(`${path} returned ${String(response.status)}`);
   return (await response.json()) as T;
 }
 
-export async function postJson(path: string, body: object): Promise<void> {
+export async function sendJson(
+  method: "POST" | "PUT",
+  path: string,
+  body: object,
+): Promise<void> {
   const response = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
+    method,
+    headers: headers(),
     body: JSON.stringify(body),
   });
   if (!response.ok) {
@@ -182,6 +199,9 @@ export async function postJson(path: string, body: object): Promise<void> {
     );
   }
 }
+
+export const postJson = (path: string, body: object) =>
+  sendJson("POST", path, body);
 
 export const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", {

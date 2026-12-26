@@ -8,6 +8,8 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.auth import SignedIn
+
 router = APIRouter(prefix="/api")
 AGENT_URL = "http://127.0.0.1:8002"
 MAX_AGENTS = 25
@@ -49,12 +51,12 @@ def start(path: str, body: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.post("/dispatches", operation_id="start_dispatch", status_code=202)
-def start_dispatch(body: StartDispatch) -> dict[str, Any]:
+def start_dispatch(body: StartDispatch, _: SignedIn) -> dict[str, Any]:
     """Start a dispatch of the queue with N claim agents at once."""
     return start("/api/dispatches", body.model_dump())
 
 
 @router.post("/evaluations", operation_id="start_evaluation", status_code=202)
-def start_evaluation(body: StartEvaluation) -> dict[str, Any]:
+def start_evaluation(body: StartEvaluation, _: SignedIn) -> dict[str, Any]:
     """Start an evaluation of a labelled set, whole or tiny, with N claim agents."""
     return start("/api/evaluations", body.model_dump())

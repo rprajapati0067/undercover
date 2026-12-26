@@ -15,6 +15,11 @@ import {
   type Step,
 } from "./api";
 import { App } from "./App";
+import { dana, marcus, signInForTest } from "./testAuth";
+
+vi.mock("./supabase", async () => ({
+  supabase: (await import("./testAuth")).fakeSupabase,
+}));
 
 const outcome = {
   attempts: 0,
@@ -201,7 +206,9 @@ beforeEach(() => {
     }),
     "/api/claims/CLM-1003/steps": steps,
     "/api/handlers": [{ handler_id: "HND-01", name: "Dana Whitfield" }],
+    "/api/me": dana,
   };
+  signInForTest();
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -215,6 +222,7 @@ afterEach(() => {
 it("shows the queue with every status", async () => {
   render(<App />);
   const table = await screen.findByRole("table", { name: "Claims queue" });
+  await within(table).findAllByText("Decided");
   for (const status of [
     "Decided",
     "In progress",
@@ -336,26 +344,50 @@ it("shows a claim with its decision, sections read and steps", async () => {
   expect(screen.getByText(/Electronics plus/)).toBeDefined();
 });
 
-it("signs off a payout over the limit", async () => {
+it("signs off a payout over the limit as the signed-in handler", async () => {
   window.location.hash = "#/claims/CLM-1003";
   render(<App />);
   const button = await screen.findByRole("button", {
-    name: "Sign off payment",
-  });
-  expect(button).toHaveProperty("disabled", true);
-  await screen.findByRole("option", { name: "Dana Whitfield" });
-  fireEvent.change(screen.getByRole("combobox"), {
-    target: { value: "HND-01" },
+    name: "Sign off payment as Dana Whitfield",
   });
   fireEvent.click(button);
   await vi.waitFor(() => {
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/claims/CLM-1003/signoff",
-      expect.objectContaining({
-        body: JSON.stringify({ handler_id: "HND-01" }),
-      }),
-    );
+    expect(posted).toEqual([
+      { path: "/api/claims/CLM-1003/signoff", body: {} },
+    ]);
   });
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/claims/CLM-1003/signoff",
+    expect.objectContaining({
+      headers: expect.objectContaining({
+        Authorization: "Bearer token-for-tests",
+      }) as unknown,
+    }),
+  );
+});
+
+it("tells a handler who can't sign off why", async () => {
+  responses["/api/me"] = marcus;
+  window.location.hash = "#/claims/CLM-1003";
+  render(<App />);
+  expect(
+    await screen.findByText(/You can't sign it off: only a handler/),
+  ).toBeDefined();
+  expect(screen.queryByRole("button", { name: /Sign off payment/ })).toBeNull();
+});
+
+it("says why a sign-off was refused", async () => {
+  postAnswer = { status: 409, detail: "CLM-1003 is decided" };
+  window.location.hash = "#/claims/CLM-1003";
+  render(<App />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Sign off payment/ }),
+  );
+  expect(
+    await screen.findByText(
+      "The sign-off was not accepted: CLM-1003 is decided",
+    ),
+  ).toBeDefined();
 });
 
 it("shows who signed off and when, and when it was paid", async () => {
@@ -373,7 +405,7 @@ it("shows who signed off and when, and when it was paid", async () => {
   expect(await screen.findByText(signed)).toBeDefined();
   const paid = `Paid on ${when("2026-12-22T13:14:03+00:00")}`;
   expect(screen.getByText(paid)).toBeDefined();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Sign off/ })).toBeNull();
 });
 
 it("shows a signed-off claim in progress until it is paid", async () => {
@@ -387,7 +419,7 @@ it("shows a signed-off claim in progress until it is paid", async () => {
   render(<App />);
   expect(await screen.findByText("Not paid yet")).toBeDefined();
   expect(screen.getByText("In progress")).toBeDefined();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Sign off/ })).toBeNull();
 });
 
 it("shows a claim with no decision yet", async () => {
@@ -415,7 +447,7 @@ it("shows the instructions, read only", async () => {
   render(<App />);
   expect(await screen.findByText("Work the claim.")).toBeDefined();
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Sign off/ })).toBeNull();
 });
 
 it("follows the links between pages", async () => {
@@ -438,7 +470,7 @@ it("shows an evaluation's copy with no sign-off", async () => {
   window.location.hash = "#/claims/CLM-1003-E7";
   render(<App />);
   expect(await screen.findByText(/A copy of/)).toBeDefined();
-  expect(screen.queryByRole("button", { name: "Sign off payment" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Sign off payment/ })).toBeNull();
   expect(
     screen.getByRole("link", { name: "Back to evaluation 7" }),
   ).toBeDefined();

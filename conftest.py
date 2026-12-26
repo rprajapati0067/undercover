@@ -1,10 +1,15 @@
+import time
+
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from agent import backend_api, checkpoint, main
+from backend import auth
 from backend.main import app
 from backend.seed import seed
 
@@ -15,6 +20,26 @@ OUTSIDE_KEYS = (
     "LANGFUSE_BASE_URL",
 )
 NO_AGENT = "http://127.0.0.1:9"
+SIGNING_KEY = ec.generate_private_key(ec.SECP256R1())
+EMAILS = {
+    "dana": "dana.whitfield@undercover.example",
+    "marcus": "marcus.oyelaran@undercover.example",
+}
+
+
+def token(email: str, key=SIGNING_KEY, **changes) -> str:
+    """A Supabase Auth access token for an email, signed by the tests' key."""
+    claims = {"email": email, "aud": "authenticated", "exp": time.time() + 3600}
+    return jwt.encode(claims | changes, key, algorithm="ES256")
+
+
+def signed_in(name: str) -> dict[str, str]:
+    """The headers of a request from a signed-in handler."""
+    return {"Authorization": f"Bearer {token(EMAILS[name])}"}
+
+
+DANA = signed_in("dana")
+MARCUS = signed_in("marcus")
 USAGE = {"prompt_tokens": 1000, "completion_tokens": 100, "cost": 0.002}
 
 
@@ -24,6 +49,7 @@ def no_outside_services(monkeypatch):
     for key in OUTSIDE_KEYS:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("UNDERCOVER_AGENT", NO_AGENT)
+    monkeypatch.setattr(auth, "signing_key", lambda _: SIGNING_KEY.public_key())
 
 
 @pytest.fixture

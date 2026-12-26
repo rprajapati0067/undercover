@@ -2,7 +2,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from agent import dispatcher, main, service
-from conftest import ask, create_run
+from conftest import DANA, ask, create_run
 
 
 def approve(payout):
@@ -20,7 +20,7 @@ def held(client, claim_id, stub):
     body = {"run_id": run_id, "thread_id": f"{claim_id}-t"}
     client.post(f"/api/claims/{claim_id}/start", json=body)
     main.run(claim_id, f"{claim_id}-t", None, stub(approve(1500.0), "Approved."))
-    client.post(f"/api/claims/{claim_id}/signoff", json={"handler_id": "HND-01"})
+    client.post(f"/api/claims/{claim_id}/signoff", headers=DANA)
 
 
 def claim(client, claim_id):

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from backend.scores import measures, score
-from conftest import create_run
+from conftest import DANA, create_run
 
 EVALS = Path(__file__).parents[2] / "data" / "evals"
 
@@ -80,9 +80,7 @@ def test_a_copy_cannot_be_signed_off(client):
     run_id = evaluation(client, tiny=True)
     copy_id = client.post(f"/api/runs/{run_id}/work").json()[0]
     decide(client, run_id, copy_id, "approve", 1500)
-    response = client.post(
-        f"/api/claims/{copy_id}/signoff", json={"handler_id": "HND-01"}
-    )
+    response = client.post(f"/api/claims/{copy_id}/signoff", headers=DANA)
     assert response.status_code == 409
     assert "copy" in response.json()["detail"]
 

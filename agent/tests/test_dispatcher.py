@@ -8,7 +8,7 @@ from sqlalchemy import update
 
 from agent import checkpoint, dispatcher, main
 from backend.db import claims, engine
-from conftest import ask, create_run
+from conftest import DANA, ask, create_run
 
 
 @pytest.fixture
@@ -167,7 +167,7 @@ def test_a_claim_held_in_a_dispatch_is_paid_after_its_sign_off(no_waits, stub):
     assert run["summary"]["awaiting_signoff"] == [
         {"claim_id": claim_id, "payout": 1500}
     ]
-    no_waits.post(f"/api/claims/{claim_id}/signoff", json={"handler_id": "HND-01"})
+    no_waits.post(f"/api/claims/{claim_id}/signoff", headers=DANA)
     line = main.carry_on(claim_id, None, stub())
     assert line == f"{claim_id}: approve, payout $1,500.00, paid"
 
@@ -196,9 +196,7 @@ def test_an_evaluation_works_its_copies_and_leaves_the_queue_alone(no_waits, stu
     copy = claim(no_waits, held["claim_id"])
     config = RunnableConfig(configurable={"thread_id": copy["thread_id"]})
     assert checkpoint.checkpointer().get_tuple(config) is None
-    signoff = no_waits.post(
-        f"/api/claims/{held['claim_id']}/signoff", json={"handler_id": "HND-01"}
-    )
+    signoff = no_waits.post(f"/api/claims/{held['claim_id']}/signoff", headers=DANA)
     assert signoff.status_code == 409
     assert [c["decision"] for c in scored["claims"][1:]] == ["decline"] * 4
     assert all(c["cost"] > 0 for c in scored["claims"])

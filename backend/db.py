@@ -6,8 +6,9 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
+from fastapi import Depends
 from sqlalchemy import (
     Boolean,
     Column,
@@ -176,6 +177,9 @@ def get_db() -> Iterator[Connection]:
     with engine().connect() as db:
         yield db
         db.commit()
+
+
+Db = Annotated[Connection, Depends(get_db)]
 
 
 def record(db: Connection, kind: str, record_id: str) -> Any:

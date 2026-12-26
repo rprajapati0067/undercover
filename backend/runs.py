@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, func, insert, select, update
 
 from backend.agent_service import MAX_AGENTS
-from backend.claims import Db
 from backend.db import (
+    Db,
     answers,
     claims,
     held_out_claims,

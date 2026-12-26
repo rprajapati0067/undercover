@@ -1,16 +1,17 @@
 """Claims: the queue, each claim's lifecycle and its steps."""
 
 import json
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import Connection, RowMapping, insert, select, update
 
 from backend import agent_service
+from backend.auth import Senior
 from backend.db import (
+    Db,
     claims,
-    get_db,
     now,
     record,
     records,
@@ -21,7 +22,6 @@ from backend.db import (
 from backend.payout import Payout, PayoutRequest, work_out_payout
 
 router = APIRouter(prefix="/api/claims")
-Db = Annotated[Connection, Depends(get_db)]
 MAX_ATTEMPTS = 2
 
 
@@ -39,10 +39,6 @@ class Decision(BaseModel):
 
 class Payment(BaseModel):
     amount: float
-
-
-class SignOff(BaseModel):
-    handler_id: str
 
 
 class Failure(BaseModel):
@@ -251,21 +247,18 @@ def pay_claim(claim_id: str, body: Payment, db: Db) -> dict[str, Any]:
 
 @router.post("/{claim_id}/signoff", operation_id="sign_off")
 def sign_off(
-    claim_id: str, body: SignOff, db: Db, background: BackgroundTasks
+    claim_id: str, handler: Senior, db: Db, background: BackgroundTasks
 ) -> dict[str, Any]:
-    """Sign off a payout over the limit, so the agent can pay it."""
+    """Sign off a payout over the limit as the signed-in handler, so it's paid."""
     row = find(db, claim_id)
     if row["evaluation_id"] is not None:
         raise HTTPException(409, f"{claim_id} is an evaluation's copy: no sign-off")
     expect_status(row, "awaiting_signoff")
-    handler = record(db, "handlers", body.handler_id)
-    if handler is None or not handler["can_approve_over_limit"]:
-        raise HTTPException(403, f"{body.handler_id} cannot sign off this payout")
     change(
         db,
         claim_id,
         status="in_progress",
-        signed_off_by=body.handler_id,
+        signed_off_by=handler["handler_id"],
         signed_off_at=now(),
     )
     db.commit()  # saved before the agent hears of it

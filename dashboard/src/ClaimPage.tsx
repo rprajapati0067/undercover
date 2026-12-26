@@ -9,44 +9,37 @@ import {
   type Step,
   when,
 } from "./api";
+import { useHandler } from "./handler";
 import { usePoll } from "./usePoll";
 
 function SignOff({
   claimId,
   onDone,
 }: Readonly<{ claimId: string; onDone: () => void }>) {
-  const handlers = usePoll<Handler[]>("/api/handlers");
-  const [handlerId, setHandlerId] = useState("");
-  const [failed, setFailed] = useState(false);
+  const handler = useHandler();
+  const [failed, setFailed] = useState("");
+  if (!handler.can_approve_over_limit)
+    return (
+      <p className="notice">
+        This payout waits for a sign-off. You can't sign it off: only a handler
+        who can approve payouts over the limit can.
+      </p>
+    );
   const signOff = () => {
-    postJson(`/api/claims/${claimId}/signoff`, { handler_id: handlerId })
+    postJson(`/api/claims/${claimId}/signoff`, {})
       .then(onDone)
-      .catch(() => {
-        setFailed(true);
+      .catch((error: unknown) => {
+        setFailed(error instanceof Error ? error.message : "Not accepted");
       });
   };
   return (
     <div className="signoff">
-      <label>
-        Handler{" "}
-        <select
-          value={handlerId}
-          onChange={(event) => {
-            setHandlerId(event.target.value);
-          }}
-        >
-          <option value="">Choose a handler</option>
-          {handlers.data?.map((h) => (
-            <option key={h.handler_id} value={h.handler_id}>
-              {h.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="button" disabled={!handlerId} onClick={signOff}>
-        Sign off payment
+      <button type="button" onClick={signOff}>
+        Sign off payment as {handler.name}
       </button>
-      {failed && <p className="alert">The sign-off was not accepted.</p>}
+      {failed && (
+        <p className="alert">The sign-off was not accepted: {failed}</p>
+      )}
     </div>
   );
 }

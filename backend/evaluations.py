@@ -5,8 +5,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import Connection, and_, func, select
 
-from backend.claims import Db
-from backend.db import answers, claims, runs, usage
+from backend.db import Db, answers, claims, runs, usage
 from backend.runs import elapsed, find_run
 from backend.scores import measures, score
 

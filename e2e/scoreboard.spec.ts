@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./signin";
 
 const standIn = "http://127.0.0.1:8003";
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
 
 test("starting an evaluation reaches the agent's service", async ({
   page,

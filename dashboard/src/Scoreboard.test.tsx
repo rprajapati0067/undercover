@@ -8,6 +8,11 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type Evaluation, when } from "./api";
 import { App } from "./App";
+import { dana, signInForTest } from "./testAuth";
+
+vi.mock("./supabase", async () => ({
+  supabase: (await import("./testAuth")).fakeSupabase,
+}));
 
 const measures = {
   decision_accuracy: 0.5,
@@ -71,6 +76,7 @@ let posted: { path: string; body: unknown }[];
 const responses: Record<string, unknown> = {
   "/api/evaluations": [{ ...evaluationRun, claims: 2, measures }],
   "/api/evaluations/7": evaluation,
+  "/api/me": dana,
 };
 const fetchMock = vi.fn((path: string, init?: RequestInit) => {
   if (init?.method === "POST") {
@@ -84,6 +90,7 @@ const fetchMock = vi.fn((path: string, init?: RequestInit) => {
 
 beforeEach(() => {
   posted = [];
+  signInForTest();
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -118,9 +125,9 @@ it("lists the evaluations with their measures", async () => {
   window.location.hash = "#/scoreboard";
   render(<App />);
   const table = await screen.findByRole("table", { name: "Evaluations" });
-  const cells = within(table)
-    .getAllByRole("cell")
-    .map((cell) => cell.textContent);
+  const cells = (await within(table).findAllByRole("cell")).map(
+    (cell) => cell.textContent,
+  );
   expect(cells).toEqual([
     `Evaluation #7${when(evaluationRun.started_at)}Held-out set, tiny · 2 claims25 claim agents at onceopenai/gpt-6-luna low`,
     "Finished",

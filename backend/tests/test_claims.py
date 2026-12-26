@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from backend.db import claims, engine
+from conftest import DANA, MARCUS
 
 ROOT = Path(__file__).parent.parent.parent
 
@@ -136,13 +137,13 @@ def test_payment_over_the_limit_needs_signoff(client, new_run):
     assert response.status_code == 409
     assert "sign-off" in response.json()["detail"]
     signoff = "/api/claims/CLM-1001/signoff"
-    assert client.post(signoff, json={"handler_id": "HND-99"}).status_code == 403
-    claim = client.post(signoff, json={"handler_id": "HND-01"}).json()
+    assert client.post(signoff, headers=MARCUS).status_code == 403
+    claim = client.post(signoff, headers=DANA).json()
     assert claim["status"] == "in_progress"
     assert claim["paid"] is False
     assert claim["signed_off_by"] == "HND-01"
     assert claim["signed_off_at"]
-    assert client.post(signoff, json={"handler_id": "HND-01"}).status_code == 409
+    assert client.post(signoff, headers=DANA).status_code == 409
     paid = client.post(pay, json={"amount": 1500.0}).json()
     assert (paid["status"], paid["paid"]) == ("decided", True)
 
@@ -165,15 +166,13 @@ def test_sign_off_reaches_the_agent_once_saved(client, new_run, monkeypatch):
 
     monkeypatch.setattr(httpx, "post", post)
     monkeypatch.setenv("UNDERCOVER_AGENT", "http://agent.test")
-    client.post("/api/claims/CLM-1001/signoff", json={"handler_id": "HND-01"})
+    client.post("/api/claims/CLM-1001/signoff", headers=DANA)
     assert seen == [("http://agent.test/api/claims/CLM-1001/resume", "in_progress")]
 
 
 def test_sign_off_stands_when_the_agent_is_away(client, new_run):
     held(client, new_run)
-    response = client.post(
-        "/api/claims/CLM-1001/signoff", json={"handler_id": "HND-01"}
-    )
+    response = client.post("/api/claims/CLM-1001/signoff", headers=DANA)
     assert response.status_code == 200
     signed = client.get("/api/claims/CLM-1001").json()
     assert (signed["status"], signed["signed_off_by"]) == ("in_progress", "HND-01")

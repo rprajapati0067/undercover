@@ -3,7 +3,7 @@ from langchain_core.messages import AIMessage
 from openai import APITimeoutError
 
 from agent import main
-from conftest import StubModel, ask, create_run
+from conftest import DANA, StubModel, ask, create_run
 
 
 def steps(client, claim_id="CLM-1001"):
@@ -49,8 +49,7 @@ def state(thread_id="thread-1"):
 
 
 def sign_off(client):
-    body = {"handler_id": "HND-01"}
-    return client.post("/api/claims/CLM-1001/signoff", json=body).json()
+    return client.post("/api/claims/CLM-1001/signoff", headers=DANA).json()
 
 
 def test_works_a_claim_and_pays_it(agent_backend, stub):

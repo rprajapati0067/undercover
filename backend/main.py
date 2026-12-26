@@ -9,8 +9,8 @@ from fastapi import FastAPI
 from sqlalchemy import inspect, select
 
 from backend import agent_service, claims, documents, evaluations, runs
-from backend.claims import Db
-from backend.db import engine, records
+from backend.auth import SignedIn
+from backend.db import Db, engine, records
 from backend.seed import seed
 
 
@@ -41,3 +41,9 @@ def list_handlers(db: Db) -> list[dict[str, Any]]:
     """List the claims handlers."""
     rows = db.execute(select(records.c.data).where(records.c.kind == "handlers"))
     return [json.loads(data) for data in rows.scalars()]
+
+
+@app.get("/api/me", operation_id="get_signed_in_handler")
+def get_signed_in_handler(handler: SignedIn) -> dict[str, Any]:
+    """Get the signed-in handler."""
+    return handler

@@ -1,4 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { signIn } from "./signin";
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
 
 test("the queue lists every claim, waiting", async ({ page }) => {
   await page.goto("/");
