@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, RowMapping, insert, select, update
 
 from backend import agent_service
-from backend.auth import Senior
+from backend.auth import AgentKey, HandlerOnly, KeyOrHandler, Senior
 from backend.configuration import approval_limit
 from backend.db import (
     Db,
@@ -126,7 +126,7 @@ def fail(db: Connection, row: RowMapping, error: str) -> str:
     return status
 
 
-@router.get("", operation_id="list_claims")
+@router.get("", operation_id="list_claims", dependencies=[HandlerOnly])
 def list_claims(db: Db) -> list[dict[str, Any]]:
     """List the queue's claims, oldest submitted first, with where each one stands."""
     rows = db.execute(
@@ -157,7 +157,7 @@ def list_claims(db: Db) -> list[dict[str, Any]]:
     return result
 
 
-@router.get("/{claim_id}", operation_id="get_claim")
+@router.get("/{claim_id}", operation_id="get_claim", dependencies=[KeyOrHandler])
 def get_claim(claim_id: str, db: Db) -> dict[str, Any]:
     """Get a claim with its policy, plan, customer and claim history."""
     row = find(db, claim_id)
@@ -179,14 +179,16 @@ def get_claim(claim_id: str, db: Db) -> dict[str, Any]:
     }
 
 
-@router.post("/{claim_id}/payout", operation_id="calculate_payout")
+@router.post(
+    "/{claim_id}/payout", operation_id="calculate_payout", dependencies=[AgentKey]
+)
 def calculate_payout(claim_id: str, body: PayoutRequest, db: Db) -> Payout:
     """Work out the payout on an approved claim with UnderCover's payout rules."""
     claim = json.loads(find(db, claim_id)["data"])
     return work_out_payout(record(db, "policies", claim["policy_id"]), body)
 
 
-@router.post("/{claim_id}/start", operation_id="start_claim")
+@router.post("/{claim_id}/start", operation_id="start_claim", dependencies=[AgentKey])
 def start_claim(claim_id: str, body: StartClaim, db: Db) -> dict[str, Any]:
     """Start work on a waiting claim, as part of a run or with none."""
     row = find(db, claim_id)
@@ -201,7 +203,9 @@ def start_claim(claim_id: str, body: StartClaim, db: Db) -> dict[str, Any]:
     return summary(find(db, claim_id))
 
 
-@router.post("/{claim_id}/decision", operation_id="record_decision")
+@router.post(
+    "/{claim_id}/decision", operation_id="record_decision", dependencies=[AgentKey]
+)
 def record_decision(claim_id: str, body: Decision, db: Db) -> dict[str, Any]:
     """Record the decision on a claim in progress, or return it if already recorded."""
     row = find(db, claim_id)
@@ -226,7 +230,7 @@ def record_decision(claim_id: str, body: Decision, db: Db) -> dict[str, Any]:
     return summary(find(db, claim_id))
 
 
-@router.post("/{claim_id}/pay", operation_id="pay_claim")
+@router.post("/{claim_id}/pay", operation_id="pay_claim", dependencies=[AgentKey])
 def pay_claim(claim_id: str, body: Payment, db: Db) -> dict[str, Any]:
     """Pay an approved claim its payout, or return it if already paid."""
     row = find(db, claim_id)
@@ -263,7 +267,7 @@ def sign_off(
     return summary(find(db, claim_id))
 
 
-@router.post("/{claim_id}/fail", operation_id="fail_claim")
+@router.post("/{claim_id}/fail", operation_id="fail_claim", dependencies=[AgentKey])
 def fail_claim(claim_id: str, body: Failure, db: Db) -> dict[str, Any]:
     """Record a failed attempt on a claim in progress that has no decision yet."""
     row = find(db, claim_id)
@@ -274,7 +278,7 @@ def fail_claim(claim_id: str, body: Failure, db: Db) -> dict[str, Any]:
     return summary(find(db, claim_id))
 
 
-@router.get("/{claim_id}/steps", operation_id="list_steps")
+@router.get("/{claim_id}/steps", operation_id="list_steps", dependencies=[HandlerOnly])
 def list_steps(claim_id: str, db: Db) -> list[dict[str, Any]]:
     """List the steps recorded on a claim, oldest first."""
     find(db, claim_id)
@@ -286,7 +290,7 @@ def list_steps(claim_id: str, db: Db) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-@router.post("/{claim_id}/steps", operation_id="add_step")
+@router.post("/{claim_id}/steps", operation_id="add_step", dependencies=[AgentKey])
 def add_step(claim_id: str, body: NewStep, db: Db) -> dict[str, str]:
     """Record a step on a claim."""
     find(db, claim_id)
@@ -294,7 +298,7 @@ def add_step(claim_id: str, body: NewStep, db: Db) -> dict[str, str]:
     return {"status": "recorded"}
 
 
-@router.post("/{claim_id}/usage", operation_id="record_usage")
+@router.post("/{claim_id}/usage", operation_id="record_usage", dependencies=[AgentKey])
 def record_usage(claim_id: str, body: Usage, db: Db) -> dict[str, str]:
     """Record the tokens, cost or seconds of work on a claim, with its run or none."""
     find(db, claim_id)

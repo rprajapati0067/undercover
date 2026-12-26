@@ -1,3 +1,4 @@
+import { agent } from "./agent";
 import { expect, test } from "@playwright/test";
 import { signIn } from "./signin";
 
@@ -18,7 +19,9 @@ test("Dana changes a setting after confirming it", async ({
     .click();
   await expect(page.getByText(/Saved. The new settings apply/)).toBeVisible();
   await expect(page.getByText(/Last changed by Dana Whitfield/)).toBeVisible();
-  const saved = (await (await request.get("/api/settings")).json()) as {
+  const saved = (await (
+    await request.get("/api/settings", { headers: agent })
+  ).json()) as {
     spending_limit: number;
     changed_by: string;
   };

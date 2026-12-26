@@ -2,6 +2,10 @@
 
 The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) are built. The swarm (`docs/PLAN_SWARM.md`) is built: a dispatcher works the queue with up to 25 claim agents at once, started from the dashboard, and evaluations score the agent on copies of labelled claims on a scoreboard. Phases 1 to 5 are done. Phase 6's live runs were done at 3 and 5 claim agents at once. The N=25 runs are on hold because OpenRouter limits this account to 20 requests a minute. The Langfuse tag check waits for a new dispatch, because the fix that gives each claim its own trace came after the last one.
 
+## In progress: security before AWS (`docs/PLAN_SECURE.md`)
+
+- Phase 1 is built: the agent sends `UNDERCOVER_API_KEY` from `.env` in an `X-API-Key` header on every call to the backend (`agent/backend_api.py`). The backend (`backend/auth.py`) refuses the agent's routes without it (401), takes the key or a handler's sign-in on the shared reads (a claim, the settings, the configurations), and needs a signed-in handler everywhere else, so the key never stands in for one. Only `/api/health` is open. The agent's service won't start without the key. A test checks every route's guard.
+
 ## Built last: the improver and sign-in (`docs/PLAN_IMPROVE.md`)
 
 - Phase 1 is built: handlers sign in with Supabase Auth (`backend/auth.py`, `dashboard/src/SignIn.tsx`). Starting a dispatch or an evaluation needs a signed-in handler, and a sign-off needs one who can approve over the limit (only Dana Whitfield). The sign-off records the signed-in handler. The end-to-end tests sign in through a stand-in for Supabase Auth (`e2e/outside-standin.mjs`).
@@ -63,7 +67,7 @@ The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) 
 - `uv run -m agent CLM-1001`: work one named claim. `uv run -m agent CLM-1001 CLM-1008` works several, one after another.
 - `npm run check`: run every check.
 
-The agent and the judge need `OPENROUTER_API_KEY` in `.env`; sign-in needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, and the handlers' Supabase Auth users share `HANDLER_PASSWORD`. The agent traces to Langfuse with `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`. `DATABASE_URL` is Supabase's transaction pooler, port 6543.
+The agent and the backend share `UNDERCOVER_API_KEY` in `.env`. The agent and the judge need `OPENROUTER_API_KEY`; sign-in needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, and the handlers' Supabase Auth users share `HANDLER_PASSWORD`. The agent traces to Langfuse with `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`. `DATABASE_URL` is Supabase's transaction pooler, port 6543.
 
 ## Live runs, 26 December: sign-in and two improvement rounds
 

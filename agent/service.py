@@ -1,6 +1,7 @@
 """The agent's service: starts dispatches, evaluations and the improver's rounds,
 and picks claims back up after a sign-off."""
 
+import os
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
@@ -37,7 +38,13 @@ def stop_runs() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Stop runs a restart left behind, and connect the checkpointer at start."""
+    """Refuse to start without the agent's API key; then stop runs a restart left
+    behind, and connect the checkpointer."""
+    if not os.getenv("UNDERCOVER_API_KEY"):
+        raise RuntimeError(
+            "UNDERCOVER_API_KEY is missing from .env: the agent's service needs it "
+            "to reach the backend"
+        )
     stop_runs()
     checkpointer()
     yield

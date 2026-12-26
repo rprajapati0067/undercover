@@ -1,0 +1,110 @@
+import pytest
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from backend import auth
+from backend.main import app
+from conftest import AGENT, DANA
+
+AGENT_ROUTE = ("POST", "/api/claims/CLM-1001/steps", {"kind": "tool", "text": "x"})
+GUARDS = {
+    auth.agent_key: "key",
+    auth.key_or_handler: "key or handler",
+    auth.signed_in: "handler",
+    auth.senior: "senior handler",
+}
+EXPECTED = {
+    "key": {
+        "start_claim", "record_decision", "pay_claim", "calculate_payout",
+        "fail_claim", "add_step", "record_usage", "get_claim_configuration",
+        "list_sections", "read_section", "create_run", "stop_runs",
+        "take_run_claims", "finish_run", "may_start_claim", "create_round",
+        "get_round", "read_results", "set_round_stage", "record_proposal",
+        "record_review", "save_version", "save_recipe", "record_round_usage",
+        "plan_evaluations", "decide_round", "finish_round",
+    },
+    "key or handler": {"get_claim", "get_settings", "list_configurations"},
+    "handler": {
+        "list_claims", "list_steps", "list_handlers", "get_current_run",
+        "list_evaluations", "get_evaluation", "get_improvement",
+        "get_signed_in_handler", "start_dispatch", "start_evaluation",
+    },
+    "senior handler": {
+        "sign_off", "change_settings", "start_round", "stop_round",
+        "review_proposal",
+    },
+    "open": {"health"},
+}  # fmt: skip
+
+
+@pytest.fixture
+def bare(client):
+    """A client on the same database that sends only what each request gives."""
+    return TestClient(app)
+
+
+def send(bare, headers):
+    method, path, body = AGENT_ROUTE
+    return bare.request(method, path, json=body, headers=headers).status_code
+
+
+def test_an_agent_route_needs_the_right_key(bare):
+    assert send(bare, {}) == 401
+    assert send(bare, {"X-API-Key": "wrong"}) == 401
+    assert send(bare, DANA) == 401  # a handler isn't the agent
+    assert send(bare, AGENT) == 200
+
+
+def test_a_shared_read_takes_the_key_or_a_handler(bare):
+    assert bare.get("/api/claims/CLM-1001", headers=AGENT).status_code == 200
+    assert bare.get("/api/claims/CLM-1001", headers=DANA).status_code == 200
+    assert bare.get("/api/claims/CLM-1001").status_code == 401
+    assert (
+        bare.get("/api/claims/CLM-1001", headers={"X-API-Key": "x"}).status_code == 401
+    )
+
+
+def test_the_key_never_stands_in_for_a_handler(bare):
+    assert bare.get("/api/claims", headers=AGENT).status_code == 401
+    assert bare.put("/api/settings", json={}, headers=AGENT).status_code == 401
+    assert (
+        bare.post("/api/dispatches", json={"concurrency": 1}, headers=AGENT).status_code
+        == 401
+    )
+    assert bare.post("/api/claims/CLM-1001/signoff", headers=AGENT).status_code == 401
+
+
+def test_with_no_key_set_the_agent_is_refused_and_handlers_carry_on(bare, monkeypatch):
+    monkeypatch.delenv("UNDERCOVER_API_KEY")
+    assert send(bare, AGENT) == 401
+    assert send(bare, {"X-API-Key": ""}) == 401
+    assert bare.get("/api/claims", headers=DANA).status_code == 200
+    assert bare.get("/api/claims/CLM-1001", headers=DANA).status_code == 200
+
+
+def test_health_stays_open(bare):
+    assert bare.get("/api/health").status_code == 200
+
+
+def api_routes(routes) -> list[APIRoute]:
+    """Every API route, including those of the routers the app includes."""
+    found = []
+    for route in routes:
+        if isinstance(route, APIRoute):
+            found.append(route)
+        elif hasattr(route, "original_router"):
+            found += api_routes(route.original_router.routes)
+    return found
+
+
+def test_every_route_has_exactly_one_guard():
+    found: dict[str, set[str]] = {}
+    for route in api_routes(app.routes):
+        guards = [
+            GUARDS[d.call] for d in route.dependant.dependencies if d.call in GUARDS
+        ]
+        assert len(guards) <= 1, route.operation_id
+        found.setdefault(guards[0] if guards else "open", set()).add(
+            str(route.operation_id)
+        )
+    assert found == EXPECTED

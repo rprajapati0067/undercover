@@ -1,3 +1,4 @@
+import { agent } from "./agent";
 import { expect, test } from "@playwright/test";
 import { signIn } from "./signin";
 
@@ -26,18 +27,21 @@ test("Dana starts a round, then approves the change the improver proposed", asyn
 
   // The test plays the round out through the API, as the agent's service would
   const created = await request.post("/api/improver/rounds", {
+    headers: agent,
     data: { handler_id: "HND-01" },
   });
   expect(created.ok()).toBe(true);
   const { round_id } = (await created.json()) as { round_id: number };
   const rounds = `/api/improver/rounds/${String(round_id)}`;
   await request.put(`${rounds}/stage`, {
+    headers: agent,
     data: { stage: "first_evaluations", progress: "2 of 3" },
   });
   await expect(
     page.getByText("Evaluating the current version").first(),
   ).toBeVisible();
   await request.post(`${rounds}/proposal`, {
+    headers: agent,
     data: {
       kind: "change",
       args: {

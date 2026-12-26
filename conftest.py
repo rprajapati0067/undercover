@@ -22,6 +22,8 @@ OUTSIDE_KEYS = (
     "MODEL_NAME",
 )
 NO_AGENT = "http://127.0.0.1:9"
+API_KEY = "test-agent-key-0123456789abcdef0123456789abcdef"
+AGENT = {"X-API-Key": API_KEY}
 SIGNING_KEY = ec.generate_private_key(ec.SECP256R1())
 EMAILS = {
     "dana": "dana.whitfield@undercover.example",
@@ -54,6 +56,7 @@ def verdict(score=2.2, probabilities=None, grounds=0.9, section=0.8, cost=0.0001
 
 
 DANA = signed_in("dana")
+KEY_ONLY = {"Authorization": ""}  # with the client's key: the key and no sign-in
 MARCUS = signed_in("marcus")
 USAGE = {"prompt_tokens": 1000, "completion_tokens": 100, "cost": 0.002}
 
@@ -64,16 +67,18 @@ def no_outside_services(monkeypatch):
     for key in OUTSIDE_KEYS:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("UNDERCOVER_AGENT", NO_AGENT)
+    monkeypatch.setenv("UNDERCOVER_API_KEY", API_KEY)
     monkeypatch.setattr(auth, "signing_key", lambda _: SIGNING_KEY.public_key())
     monkeypatch.setattr(judge, "decide", lambda state: verdict())
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """A client for the backend on a freshly seeded database."""
+    """A client for the backend on a freshly seeded database, which sends the
+    agent's API key and Dana's sign-in unless a request says otherwise."""
     monkeypatch.setenv("UNDERCOVER_DB", str(tmp_path / "test.db"))
     seed()
-    with TestClient(app) as test_client:
+    with TestClient(app, headers=AGENT | DANA) as test_client:
         yield test_client
 
 

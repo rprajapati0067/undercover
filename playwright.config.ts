@@ -1,5 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
+import { AGENT_KEY } from "./e2e/agent";
+
 const backend = "http://127.0.0.1:8001";
 const outside = "http://127.0.0.1:8004"; // Supabase Auth and the judge
 
@@ -30,6 +32,7 @@ export default defineConfig({
         VITE_SUPABASE_URL: outside,
         JUDGE_URL: outside,
         OPENROUTER_API_KEY: "e2e",
+        UNDERCOVER_API_KEY: AGENT_KEY,
       },
       reuseExistingServer: false,
     },

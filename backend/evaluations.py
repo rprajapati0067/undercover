@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import Connection, and_, func, select
 
+from backend.auth import HandlerOnly
 from backend.db import Db, answers, claims, grades, runs, usage
 from backend.runs import elapsed, find_run
 from backend.scores import measures, score
@@ -67,7 +68,7 @@ def scoreboard_row(db: Connection, run: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-@router.get("", operation_id="list_evaluations")
+@router.get("", operation_id="list_evaluations", dependencies=[HandlerOnly])
 def list_evaluations(db: Db) -> list[dict[str, Any]]:
     """List the evaluations, newest first, each with its measures."""
     found = db.execute(
@@ -77,7 +78,7 @@ def list_evaluations(db: Db) -> list[dict[str, Any]]:
     return [row | {"claims": len(row["claims"])} for row in rows]
 
 
-@router.get("/{run_id}", operation_id="get_evaluation")
+@router.get("/{run_id}", operation_id="get_evaluation", dependencies=[HandlerOnly])
 def get_evaluation(run_id: int, db: Db) -> dict[str, Any]:
     """Get an evaluation's claims, the handler's decision beside the agent's."""
     run = find_run(db, run_id)

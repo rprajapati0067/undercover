@@ -6,7 +6,7 @@ from sqlalchemy import select
 from backend import improvement
 from backend.db import engine, held_out_claims
 from backend.rule import keep_or_roll_back
-from conftest import DANA, MARCUS, RUN
+from conftest import DANA, KEY_ONLY, MARCUS, RUN
 
 SETTINGS = json.loads(open("data/improvement.json").read())  # noqa: SIM115, PTH123
 OLD = {
@@ -340,7 +340,7 @@ def test_a_restart_stops_a_working_round_and_keeps_a_waiting_one(client):
 
 
 def test_only_a_senior_handler_starts_a_round_or_reviews(client):
-    assert client.post("/api/rounds").status_code == 401
+    assert client.post("/api/rounds", headers=KEY_ONLY).status_code == 401
     assert client.post("/api/rounds", headers=MARCUS).status_code == 403
     assert client.post("/api/rounds", headers=DANA).status_code == 503  # no service
     round_id = new_round(client)["round_id"]

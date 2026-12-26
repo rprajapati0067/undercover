@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, insert, select
 
 from backend.agent_service import MAX_AGENTS
-from backend.auth import Senior
+from backend.auth import AgentKey, KeyOrHandler, Senior
 from backend.db import Db, claims, configurations, current, now, runs, settings
 
 router = APIRouter(prefix="/api")
@@ -105,7 +105,11 @@ def version_rows(db: Connection) -> list[dict[str, Any]]:
     return [dict(row) for row in db.execute(found).mappings()]
 
 
-@router.get("/claims/{claim_id}/configuration", operation_id="get_claim_configuration")
+@router.get(
+    "/claims/{claim_id}/configuration",
+    operation_id="get_claim_configuration",
+    dependencies=[AgentKey],
+)
 def get_claim_configuration(claim_id: str, db: Db) -> dict[str, Any]:
     """Get the configuration a claim is worked with: its run's or the current one."""
     run_id = db.execute(
@@ -123,7 +127,7 @@ def get_claim_configuration(claim_id: str, db: Db) -> dict[str, Any]:
     }
 
 
-@router.get("/settings", operation_id="get_settings")
+@router.get("/settings", operation_id="get_settings", dependencies=[KeyOrHandler])
 def get_settings(db: Db) -> dict[str, Any]:
     """Get the platform's settings and the models the claim agent may use."""
     return current_settings(db) | {"models_allowed": models_allowed()}

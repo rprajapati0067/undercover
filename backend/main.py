@@ -17,7 +17,7 @@ from backend import (
     improvement,
     runs,
 )
-from backend.auth import SignedIn
+from backend.auth import HandlerOnly, SignedIn
 from backend.db import Db, engine, records
 from backend.seed import seed
 
@@ -46,7 +46,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/api/handlers", operation_id="list_handlers")
+@app.get("/api/handlers", operation_id="list_handlers", dependencies=[HandlerOnly])
 def list_handlers(db: Db) -> list[dict[str, Any]]:
     """List the claims handlers."""
     rows = db.execute(select(records.c.data).where(records.c.kind == "handlers"))

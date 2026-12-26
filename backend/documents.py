@@ -4,6 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 
+from backend.auth import AgentKey
 from backend.seed import DATA
 
 router = APIRouter(prefix="/api")
@@ -27,7 +28,11 @@ SECTIONS = {
 }
 
 
-@router.get("/documents/{document}/sections", operation_id="list_sections")
+@router.get(
+    "/documents/{document}/sections",
+    operation_id="list_sections",
+    dependencies=[AgentKey],
+)
 def list_sections(document: Document) -> list[dict[str, str]]:
     """List the numbered sections of the policy wording or the claims manual."""
     return [
@@ -36,7 +41,11 @@ def list_sections(document: Document) -> list[dict[str, str]]:
     ]
 
 
-@router.get("/documents/{document}/sections/{number}", operation_id="read_section")
+@router.get(
+    "/documents/{document}/sections/{number}",
+    operation_id="read_section",
+    dependencies=[AgentKey],
+)
 def read_section(document: Document, number: str) -> dict[str, str]:
     """Read one section of the policy wording or the claims manual."""
     if number not in SECTIONS[document]:

@@ -1,3 +1,4 @@
+import { agent, asDana } from "./agent";
 import { expect, test } from "@playwright/test";
 import { signIn } from "./signin";
 
@@ -28,9 +29,13 @@ test("the scoreboard shows an evaluation played out through the API", async ({
   page,
   request,
 }) => {
-  const queue: unknown = await (await request.get("/api/claims")).json();
-  await request.post("/api/runs/stop");
+  const dana = await asDana(request);
+  const queue: unknown = await (
+    await request.get("/api/claims", { headers: dana })
+  ).json();
+  await request.post("/api/runs/stop", { headers: agent });
   const run = await request.post("/api/runs", {
+    headers: agent,
     data: {
       kind: "evaluation",
       concurrency: 25,
@@ -42,17 +47,19 @@ test("the scoreboard shows an evaluation played out through the API", async ({
   });
   const { run_id } = (await run.json()) as { run_id: number };
   const copies = (await (
-    await request.post(`/api/runs/${String(run_id)}/work`)
+    await request.post(`/api/runs/${String(run_id)}/work`, { headers: agent })
   ).json()) as string[];
   for (const copyId of copies) {
     await request.post(`/api/claims/${copyId}/start`, {
+      headers: agent,
       data: { run_id, thread_id: `${copyId}-e2e` },
     });
     await request.post(`/api/claims/${copyId}/decision`, {
+      headers: agent,
       data: { decision: "refer", payout: 0, reason: "-", section: "-" },
     });
   }
-  await request.post(`/api/runs/${String(run_id)}/finish`);
+  await request.post(`/api/runs/${String(run_id)}/finish`, { headers: agent });
   await page.goto("/#/scoreboard");
   const row = page
     .getByRole("table", { name: "Evaluations" })
@@ -66,5 +73,7 @@ test("the scoreboard shows an evaluation played out through the API", async ({
   await expect(claims.locator("tbody tr")).toHaveCount(5);
   await expect(page.getByLabel("Measures")).toContainText("Straight through");
   await expect(claims.locator("tbody tr").first()).toContainText("B (2.1)");
-  expect(await (await request.get("/api/claims")).json()).toEqual(queue);
+  expect(
+    await (await request.get("/api/claims", { headers: dana })).json(),
+  ).toEqual(queue);
 });

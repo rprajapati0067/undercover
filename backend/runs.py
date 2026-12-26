@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, func, insert, select, update
 
 from backend.agent_service import MAX_AGENTS
+from backend.auth import AgentKey, HandlerOnly
 from backend.configuration import configuration, current_version, effective
 from backend.db import (
     Db,
@@ -187,7 +188,7 @@ def copy_claims(db: Connection, run_id: int, set_name: str, tiny: bool) -> None:
         )
 
 
-@router.post("", operation_id="create_run")
+@router.post("", operation_id="create_run", dependencies=[AgentKey])
 def create_run(body: NewRun, db: Db) -> dict[str, Any]:
     """Create a dispatch, or an evaluation with its copies, unless one is running."""
     if (body.kind == "evaluation") != (body.set_name is not None):
@@ -207,7 +208,7 @@ def create_run(body: NewRun, db: Db) -> dict[str, Any]:
     return show(db, run_id)
 
 
-@router.post("/stop", operation_id="stop_runs")
+@router.post("/stop", operation_id="stop_runs", dependencies=[AgentKey])
 def stop_runs(db: Db) -> dict[str, str]:
     """Mark every run still running as stopped, and every round still working."""
     db.execute(update(runs).where(runs.c.status == "running").values(status="stopped"))
@@ -219,7 +220,7 @@ def stop_runs(db: Db) -> dict[str, str]:
     return {"status": "stopped"}
 
 
-@router.get("/current", operation_id="get_current_run")
+@router.get("/current", operation_id="get_current_run", dependencies=[HandlerOnly])
 def get_current_run(db: Db) -> dict[str, Any] | None:
     """Get the latest dispatch with its claims and summary, or null before the first."""
     run_id = db.execute(
@@ -230,7 +231,7 @@ def get_current_run(db: Db) -> dict[str, Any] | None:
     return show(db, run_id) if run_id else None
 
 
-@router.post("/{run_id}/work", operation_id="take_run_claims")
+@router.post("/{run_id}/work", operation_id="take_run_claims", dependencies=[AgentKey])
 def take_run_claims(run_id: int, db: Db) -> list[str]:
     """Take the claims a running run is to work, and record them on the run."""
     run = find_run(db, run_id)
@@ -242,7 +243,7 @@ def take_run_claims(run_id: int, db: Db) -> list[str]:
     return claim_ids
 
 
-@router.post("/{run_id}/finish", operation_id="finish_run")
+@router.post("/{run_id}/finish", operation_id="finish_run", dependencies=[AgentKey])
 def finish_run(run_id: int, db: Db) -> dict[str, Any]:
     """Mark a run finished, or stopped if cut short, grading an evaluation first."""
     run = find_run(db, run_id)

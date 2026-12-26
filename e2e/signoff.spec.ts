@@ -1,3 +1,4 @@
+import { agent } from "./agent";
 import { expect, test } from "@playwright/test";
 import { signIn } from "./signin";
 
@@ -12,9 +13,11 @@ test("a sign-off on the dashboard reaches the agent's service", async ({
   request,
 }) => {
   await request.post("/api/claims/CLM-1003/start", {
+    headers: agent,
     data: { run_id: null, thread_id: "CLM-1003-e2e" },
   });
   await request.post("/api/claims/CLM-1003/decision", {
+    headers: agent,
     data: {
       decision: "approve",
       payout: 1500,
@@ -43,9 +46,11 @@ test("a handler who can't sign off over the limit is told why", async ({
   request,
 }) => {
   await request.post("/api/claims/CLM-1004/start", {
+    headers: agent,
     data: { run_id: null, thread_id: "CLM-1004-e2e" },
   });
   await request.post("/api/claims/CLM-1004/decision", {
+    headers: agent,
     data: {
       decision: "approve",
       payout: 1200,

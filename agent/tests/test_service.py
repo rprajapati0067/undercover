@@ -1,7 +1,8 @@
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
-from agent import dispatcher, main, service
+from agent import backend_api, dispatcher, main, service
 from conftest import DANA, ask, create_run
 
 
@@ -125,3 +126,32 @@ def test_an_evaluation_is_started_with_its_set(agent_backend, monkeypatch):
         5,
     )
     assert evaluation["concurrency"] == 5
+
+
+def test_the_service_wont_start_without_the_api_key(monkeypatch):
+    monkeypatch.delenv("UNDERCOVER_API_KEY")
+    with (
+        pytest.raises(RuntimeError, match="UNDERCOVER_API_KEY is missing"),
+        TestClient(service.app),
+    ):
+        pass
+
+
+def test_the_key_is_read_as_each_request_is_sent(monkeypatch):
+    sent = []
+
+    def answer(request):
+        sent.append(request.headers.get("X-API-Key"))
+        return httpx.Response(200, json={})
+
+    transport = httpx.MockTransport(answer)
+    monkeypatch.setattr(
+        backend_api,
+        "backend",
+        lambda: httpx.Client(transport=transport, base_url="http://test"),
+    )
+    monkeypatch.delenv("UNDERCOVER_API_KEY")
+    backend_api.call("GET", "/api/settings")
+    monkeypatch.setenv("UNDERCOVER_API_KEY", "loaded-after-start")  # as .env is, later
+    backend_api.call("GET", "/api/settings")
+    assert sent == ["", "loaded-after-start"]

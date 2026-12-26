@@ -2,7 +2,7 @@ from sqlalchemy import insert, update
 
 from backend.db import configurations, current, engine
 from backend.diff import diff
-from conftest import DANA, MARCUS, create_run
+from conftest import DANA, KEY_ONLY, MARCUS, create_run
 
 
 def add_version(
@@ -117,7 +117,9 @@ def test_only_a_senior_handler_changes_the_settings(client):
     assert settings["objectives"] == {"accuracy": 0.6, "grade": 1.0}
     assert settings["changed_by"] == "seed"
     changed = settings | {"claim_agents": 5}
-    assert client.put("/api/settings", json=changed).status_code == 401
+    assert (
+        client.put("/api/settings", json=changed, headers=KEY_ONLY).status_code == 401
+    )
     assert client.put("/api/settings", json=changed, headers=MARCUS).status_code == 403
     assert client.get("/api/settings").json()["claim_agents"] == 25
     saved = client.put("/api/settings", json=changed, headers=DANA).json()

@@ -2,17 +2,19 @@
 
 import json
 import os
+import secrets
 from functools import cache
 from typing import Annotated, Any
 
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 
 from backend.db import Db, records
 
 AUDIENCE = "authenticated"
+KEY_HEADER = "X-API-Key"
 ALGORITHMS = ["ES256", "RS256"]
 bearer = HTTPBearer(auto_error=False)
 Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
@@ -69,3 +71,28 @@ def senior(handler: SignedIn) -> dict[str, Any]:
 
 
 Senior = Annotated[dict[str, Any], Depends(senior)]
+
+
+def has_agent_key(request: Request) -> bool:
+    """Whether a request carries the agent's API key; never, with no key set."""
+    expected = os.getenv("UNDERCOVER_API_KEY", "")
+    given = request.headers.get(KEY_HEADER, "")
+    return bool(expected) and secrets.compare_digest(given.encode(), expected.encode())
+
+
+def agent_key(request: Request) -> None:
+    """Refuse a request without the agent's API key with 401."""
+    if not has_agent_key(request):
+        raise HTTPException(401, "This needs the agent's API key")
+
+
+def key_or_handler(request: Request, db: Db, credentials: Credentials) -> None:
+    """Accept the agent's API key or a signed-in handler, and refuse the rest."""
+    if not has_agent_key(request):
+        signed_in(db, credentials)
+
+
+# Route guards that read the request itself, so no API operation gains an input
+AgentKey = Depends(agent_key)
+KeyOrHandler = Depends(key_or_handler)
+HandlerOnly = Depends(signed_in)

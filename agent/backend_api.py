@@ -1,5 +1,6 @@
 """The agent's client for the UnderCover backend."""
 
+import os
 from typing import Any
 
 import httpx
@@ -17,9 +18,12 @@ def backend() -> httpx.Client:
 
 
 def call(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
-    """Call the backend and return its JSON, raising BackendError on a refusal."""
+    """Call the backend with the agent's API key and return its JSON, raising
+    BackendError on a refusal. The key is read now, so a process that loads .env
+    after it starts still sends it."""
+    key = {"X-API-Key": os.getenv("UNDERCOVER_API_KEY", "")}
     with backend() as client:
-        response = client.request(method, path, json=body)
+        response = client.request(method, path, json=body, headers=key)
     if response.is_client_error:
         raise BackendError(response.json()["detail"])
     response.raise_for_status()

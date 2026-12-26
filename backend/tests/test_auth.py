@@ -4,7 +4,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from backend import auth
-from conftest import DANA, EMAILS, MARCUS, token
+from conftest import DANA, EMAILS, KEY_ONLY, MARCUS, token
 
 OTHER_KEY = ec.generate_private_key(ec.SECP256R1())
 HANDLER_ACTIONS = [
@@ -19,7 +19,7 @@ def bearer(value: str) -> dict[str, str]:
 
 
 BAD_SIGN_INS = {
-    "none": {},
+    "none": KEY_ONLY,
     "not a token": bearer("not-a-token"),
     "another key": bearer(token(EMAILS["dana"], key=OTHER_KEY)),
     "expired": bearer(token(EMAILS["dana"], exp=time.time() - 60)),
@@ -38,7 +38,7 @@ def test_every_handler_action_needs_a_valid_sign_in(client, path, body, sign_in)
 def test_the_signed_in_handler(client):
     me = client.get("/api/me", headers=DANA).json()
     assert (me["handler_id"], me["can_approve_over_limit"]) == ("HND-01", True)
-    assert client.get("/api/me").status_code == 401
+    assert client.get("/api/me", headers=KEY_ONLY).status_code == 401
 
 
 def test_only_dana_can_approve_over_the_limit(client):
