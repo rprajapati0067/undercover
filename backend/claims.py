@@ -233,6 +233,13 @@ def record_decision(claim_id: str, body: Decision, db: Db) -> dict[str, Any]:
 @router.post("/{claim_id}/pay", operation_id="pay_claim", dependencies=[AgentKey])
 def pay_claim(claim_id: str, body: Payment, db: Db) -> dict[str, Any]:
     """Pay an approved claim its payout, or return it if already paid."""
+    limit = approval_limit(db)
+    if body.amount > limit:  # before the claim, so any claim gets the same answer
+        raise HTTPException(
+            403,
+            f"A payment over the approval limit of ${limit:,.2f} is made only by a "
+            "handler's sign-off",
+        )
     row = find(db, claim_id)
     if row["decision"] != "approve":
         raise HTTPException(409, f"{claim_id} is not approved")
@@ -240,7 +247,7 @@ def pay_claim(claim_id: str, body: Payment, db: Db) -> dict[str, Any]:
         raise HTTPException(409, f"The payout on {claim_id} is {row['payout']:.2f}")
     if row["paid"]:
         return summary(row)
-    if row["payout"] > row["approval_limit"] and row["signed_off_by"] is None:
+    if row["payout"] > row["approval_limit"]:  # under a higher limit than now
         raise HTTPException(409, f"{claim_id} waits for a handler's sign-off")
     change(db, claim_id, status="decided", paid=True, paid_at=now())
     return summary(find(db, claim_id))
@@ -250,19 +257,23 @@ def pay_claim(claim_id: str, body: Payment, db: Db) -> dict[str, Any]:
 def sign_off(
     claim_id: str, handler: Senior, db: Db, background: BackgroundTasks
 ) -> dict[str, Any]:
-    """Sign off a payout over the limit as the signed-in handler, so it's paid."""
+    """Sign off a payout over the limit as the signed-in handler, which pays it."""
     row = find(db, claim_id)
     if row["evaluation_id"] is not None:
         raise HTTPException(409, f"{claim_id} is an evaluation's copy: no sign-off")
     expect_status(row, "awaiting_signoff")
+    signed_off = now()
     change(
         db,
         claim_id,
-        status="in_progress",
+        status="decided",
         signed_off_by=handler["handler_id"],
-        signed_off_at=now(),
+        signed_off_at=signed_off,
+        paid=True,
+        paid_at=signed_off,
     )
-    db.commit()  # saved before the agent hears of it
+    db.commit()  # paid before the agent hears of it
+    # The agent finishes its paused work, without paying; without it, nothing waits
     background.add_task(agent_service.resume, claim_id)
     return summary(find(db, claim_id))
 

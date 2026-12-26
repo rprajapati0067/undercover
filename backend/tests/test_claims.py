@@ -144,23 +144,27 @@ def test_cannot_pay_a_decline(client, new_run):
     )
 
 
-def test_payment_over_the_limit_needs_signoff(client, new_run):
+def test_a_payment_over_the_limit_is_refused_before_the_claim_is_read(client):
+    for claim_id in ("CLM-1001", "CLM-9999"):  # never approved, and no such claim
+        response = client.post(f"/api/claims/{claim_id}/pay", json={"amount": 4800.0})
+        assert response.status_code == 403
+        assert "approval limit of $1,000.00" in response.json()["detail"]
+
+
+def test_a_sign_off_pays_the_claim_once(client, new_run):
     start(client, "CLM-1001", new_run())
     decide(client, "CLM-1001", payout=1500.0)
     pay = "/api/claims/CLM-1001/pay"
-    response = client.post(pay, json={"amount": 1500.0})
-    assert response.status_code == 409
-    assert "sign-off" in response.json()["detail"]
+    assert client.post(pay, json={"amount": 1500.0}).status_code == 403
     signoff = "/api/claims/CLM-1001/signoff"
     assert client.post(signoff, headers=MARCUS).status_code == 403
     claim = client.post(signoff, headers=DANA).json()
-    assert claim["status"] == "in_progress"
-    assert claim["paid"] is False
+    assert (claim["status"], claim["paid"]) == ("decided", True)
     assert claim["signed_off_by"] == "HND-01"
-    assert claim["signed_off_at"]
+    assert claim["paid_at"] == claim["signed_off_at"]
     assert client.post(signoff, headers=DANA).status_code == 409
-    paid = client.post(pay, json={"amount": 1500.0}).json()
-    assert (paid["status"], paid["paid"]) == ("decided", True)
+    assert client.post(pay, json={"amount": 1500.0}).status_code == 403
+    assert client.get("/api/claims/CLM-1001").json()["paid_at"] == claim["paid_at"]
 
 
 def held(client, new_run):
@@ -182,7 +186,7 @@ def test_sign_off_reaches_the_agent_once_saved(client, new_run, monkeypatch):
     monkeypatch.setattr(httpx, "post", post)
     monkeypatch.setenv("UNDERCOVER_AGENT", "http://agent.test")
     client.post("/api/claims/CLM-1001/signoff", headers=DANA)
-    assert seen == [("http://agent.test/api/claims/CLM-1001/resume", "in_progress")]
+    assert seen == [("http://agent.test/api/claims/CLM-1001/resume", "decided")]
 
 
 def test_sign_off_stands_when_the_agent_is_away(client, new_run):
@@ -190,7 +194,11 @@ def test_sign_off_stands_when_the_agent_is_away(client, new_run):
     response = client.post("/api/claims/CLM-1001/signoff", headers=DANA)
     assert response.status_code == 200
     signed = client.get("/api/claims/CLM-1001").json()
-    assert (signed["status"], signed["signed_off_by"]) == ("in_progress", "HND-01")
+    assert (signed["status"], signed["paid"], signed["signed_off_by"]) == (
+        "decided",
+        True,
+        "HND-01",
+    )
 
 
 @pytest.mark.parametrize(("failures", "status"), [(1, "waiting"), (2, "handler")])

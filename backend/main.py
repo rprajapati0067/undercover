@@ -1,5 +1,6 @@
 """The UnderCover backend."""
 
+import copy
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -17,7 +18,7 @@ from backend import (
     improvement,
     runs,
 )
-from backend.auth import HandlerOnly, SignedIn
+from backend.auth import HandlerOnly, KeyOrHandler, SignedIn
 from backend.db import Db, engine, records
 from backend.seed import seed
 
@@ -57,3 +58,36 @@ def list_handlers(db: Db) -> list[dict[str, Any]]:
 def get_signed_in_handler(handler: SignedIn) -> dict[str, Any]:
     """Get the signed-in handler."""
     return handler
+
+
+AGENT_OPERATIONS = {
+    "get_claim",
+    "list_sections",
+    "read_section",
+    "calculate_payout",
+    "record_decision",
+    "pay_claim",
+}  # what the claim agent calls, and so what the Gateway makes its tools from
+
+
+@app.get(
+    "/api/agent/openapi.json", operation_id="get_agent_api", dependencies=[KeyOrHandler]
+)
+def get_agent_api() -> dict[str, Any]:
+    """Get the OpenAPI document of the claim agent's operations."""
+    document = copy.deepcopy(app.openapi())
+    paths = {
+        path: {
+            method: operation
+            for method, operation in operations.items()
+            if operation["operationId"] in AGENT_OPERATIONS
+        }
+        for path, operations in document["paths"].items()
+    }
+    for operations in paths.values():
+        for operation in operations.values():
+            operation.pop("security", None)  # the Gateway sends the key, not a token
+    document["components"].pop("securitySchemes", None)
+    document["info"]["title"] = "UnderCover for the claim agent"
+    document["paths"] = {path: ops for path, ops in paths.items() if ops}
+    return document

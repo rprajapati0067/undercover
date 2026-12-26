@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
-test("a sign-off on the dashboard reaches the agent's service", async ({
+test("a sign-off on the dashboard pays the claim, then tells the agent", async ({
   page,
   request,
 }) => {
@@ -31,8 +31,8 @@ test("a sign-off on the dashboard reaches the agent's service", async ({
     .getByRole("button", { name: "Sign off payment as Dana Whitfield" })
     .click();
   await expect(page.getByText(/Signed off by Dana Whitfield on/)).toBeVisible();
-  await expect(page.getByText("In progress")).toBeVisible();
-  await expect(page.getByText("Not paid yet")).toBeVisible();
+  await expect(page.getByText(/^Paid on /)).toBeVisible();
+  await expect(page.getByText("Decided", { exact: true })).toBeVisible();
   await expect
     .poll(async () => {
       const resumed = await request.get(`${standIn}/api/resumed`);

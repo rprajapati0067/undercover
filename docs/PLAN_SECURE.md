@@ -135,13 +135,13 @@ The live checks for every step come at the end, after one `npm run seed`, as the
 
 ### Phase 3: the agent's own API, and a sign-off that pays
 
-- [ ] Tests:
+- [x] Tests:
   - `GET /api/agent/openapi.json` has exactly the six operations, no `servers` and no key parameter, and refuses a request with neither the key nor a sign-in
   - a payment over the limit on a claim that was never approved is refused with a 403 naming the limit
   - a sign-off pays the claim once, and a second sign-off is refused
   - an agent resumed after a sign-off makes no payment call
-- [ ] The e2e sign-off test finds the claim paid right after Dana signs it off
-- [ ] `npm run check` passes; STATUS updated; committed
+- [x] The e2e sign-off test finds the claim paid right after Dana signs it off
+- [x] `npm run check` passes; STATUS updated; committed
 
 ### Phase 4: ready for Lambda
 

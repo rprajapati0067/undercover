@@ -23,7 +23,12 @@ EXPECTED = {
         "record_review", "save_version", "save_recipe", "record_round_usage",
         "plan_evaluations", "decide_round", "finish_round",
     },
-    "key or handler": {"get_claim", "get_settings", "list_configurations"},
+    "key or handler": {
+        "get_claim",
+        "get_settings",
+        "list_configurations",
+        "get_agent_api",
+    },
     "handler": {
         "list_claims", "list_steps", "list_handlers", "get_current_run",
         "list_evaluations", "get_evaluation", "get_improvement",
@@ -108,3 +113,35 @@ def test_every_route_has_exactly_one_guard():
             str(route.operation_id)
         )
     assert found == EXPECTED
+
+
+def test_the_agents_document_has_exactly_its_six_operations(bare):
+    document = bare.get("/api/agent/openapi.json", headers=AGENT).json()
+    operations = {
+        operation["operationId"]: operation
+        for path in document["paths"].values()
+        for operation in path.values()
+    }
+    assert set(operations) == {
+        "get_claim",
+        "list_sections",
+        "read_section",
+        "calculate_payout",
+        "record_decision",
+        "pay_claim",
+    }
+    assert "servers" not in document
+    assert "securitySchemes" not in document["components"]
+    for operation in operations.values():
+        assert "security" not in operation
+        names = {p["name"].lower() for p in operation.get("parameters", [])}
+        assert not names & {"x-api-key", "authorization"}
+        assert "\n" not in operation["description"]  # its one-line docstring
+    payment = operations["pay_claim"]["requestBody"]["content"]["application/json"]
+    schema = document["components"]["schemas"][payment["schema"]["$ref"].split("/")[-1]]
+    assert set(schema["properties"]) == {"amount"}
+
+
+def test_the_agents_document_needs_the_key_or_a_handler(bare):
+    assert bare.get("/api/agent/openapi.json", headers=DANA).status_code == 200
+    assert bare.get("/api/agent/openapi.json").status_code == 401

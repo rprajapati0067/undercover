@@ -130,10 +130,19 @@ def test_pauses_before_a_payout_over_the_limit(agent_backend, stub):
     assert saved.interrupts[0].value == {"claim_id": "CLM-1001", "payout": 1500.0}
 
 
-def test_sign_off_resumes_the_claim_and_pays_it_once(agent_backend, stub):
+def test_an_agent_resumed_after_a_sign_off_makes_no_payment_call(
+    agent_backend, stub, monkeypatch
+):
     start(agent_backend)
     main.run("CLM-1001", "thread-1", None, stub(approve(1500.0), "Approved."))
-    assert sign_off(agent_backend)["status"] == "in_progress"
+    assert sign_off(agent_backend)["paid"] is True  # the sign-off paid it
+    called = []
+    real = main.call
+    monkeypatch.setattr(
+        main,
+        "call",
+        lambda method, path, *body: called.append(path) or real(method, path, *body),
+    )
     line = main.carry_on("CLM-1001", None, stub())
     assert line == "CLM-1001: approve, payout $1,500.00, paid"
     paid = claim(agent_backend)
@@ -143,9 +152,11 @@ def test_sign_off_resumes_the_claim_and_pays_it_once(agent_backend, stub):
         "HND-01",
     )
     assert main.carry_on("CLM-1001", None, stub()) == line
+    assert not any(path.endswith("/pay") for path in called)
     texts = [s["text"] for s in steps(agent_backend)]
-    assert sum(t.startswith("Paid") for t in texts) == 1
-    assert any(t.startswith("Signed off by HND-01 at ") for t in texts)
+    assert not any(t.startswith("Paid") for t in texts)
+    assert sum(t.startswith("Signed off by HND-01 at ") for t in texts) == 1
+    assert state().next == ()  # its paused work is finished
 
 
 def test_a_held_claim_waits_until_signed_off(agent_backend, stub):
@@ -242,7 +253,8 @@ def test_the_graph(agent_backend, stub):
     )
     for edge in ("agent", "tools", "outcome", "signoff", "pay"):
         assert edge in mermaid
-    assert "signoff --> pay" in mermaid
+    assert "signoff --> pay" not in mermaid  # a sign-off pays the claim itself
+    assert "__start__ --> check" in mermaid
 
 
 def test_the_model_comes_from_the_version(monkeypatch):

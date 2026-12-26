@@ -279,7 +279,7 @@ def graph(
         }
 
     def signoff(state: ClaimState) -> dict[str, Any]:
-        """Wait for a handler to sign off the payout."""
+        """Wait for a handler's sign-off, which pays the claim; nothing is paid here."""
         answer = interrupt({"claim_id": claim_id, "payout": state["payout"]})
         text = f"Signed off by {answer['handler_id']} at {answer['signed_off_at']}"
         step("tool", text, claim_id)
@@ -320,7 +320,7 @@ def graph(
     builder.add_conditional_edges("agent", after_agent, ["tools", "outcome"])
     builder.add_edge("tools", "agent")
     builder.add_conditional_edges("outcome", after_outcome, ["signoff", "pay", END])
-    builder.add_edge("signoff", "pay")
+    builder.add_edge("signoff", END)
     builder.add_edge("pay", END)
     return builder.compile(checkpointer=checkpointer())
 
@@ -418,16 +418,20 @@ def error_text(error: BaseException) -> str:
 def carry_on(
     claim_id: str, run_id: int | None, llm: BaseChatModel | None = None
 ) -> str:
-    """Carry a claim on from its saved thread: after a stop or a sign-off."""
+    """Carry a claim on from its saved thread: after a stop, or after a sign-off,
+    which has paid the claim, so the agent only finishes its paused work."""
     claim = call("GET", f"/api/claims/{claim_id}")
-    if claim["status"] != "in_progress":
+    signed_off = claim["signed_off_by"] is not None
+    if claim["status"] != "in_progress" and not signed_off:
         return report(claim)
     thread_id = claim["thread_id"]
     agent = build(claim_id, run_id, llm)
     state = agent.get_state({"configurable": {"thread_id": thread_id}})
+    if signed_off and not state.interrupts:
+        return report(claim)  # already finished
     try:
         if state.interrupts:
-            if claim["signed_off_by"] is None:
+            if not signed_off:
                 return report(claim)
             answer = {
                 "handler_id": claim["signed_off_by"],

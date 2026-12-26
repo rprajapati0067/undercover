@@ -31,13 +31,15 @@ def claim(client, claim_id):
 def test_the_service_picks_a_signed_off_claim_back_up(agent_backend, stub, monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     held(agent_backend, "CLM-1003", stub)
-    assert claim(agent_backend, "CLM-1003")["status"] == "in_progress"
+    signed = claim(agent_backend, "CLM-1003")
+    assert (signed["status"], signed["paid"]) == ("decided", True)
     with TestClient(service.app) as agent:
         assert agent.get("/api/health").json() == {"status": "ok"}
         response = agent.post("/api/claims/CLM-1003/resume")
     assert (response.status_code, response.json()) == (202, {"status": "accepted"})
-    paid = claim(agent_backend, "CLM-1003")
-    assert (paid["status"], paid["paid"]) == ("decided", True)
+    texts = [s["text"] for s in agent_backend.get("/api/claims/CLM-1003/steps").json()]
+    assert any(t.startswith("Signed off by HND-01") for t in texts)
+    assert not any(t.startswith("Paid") for t in texts)
 
 
 def test_a_claim_is_marked_as_resuming_while_the_service_carries_it_on(monkeypatch):
