@@ -239,7 +239,7 @@ function SettingsForm({
         setConfirming(true);
       }}
     >
-      <h2 id="settings-heading">Settings</h2>
+      <h2 id="settings-heading">Payouts and improvement</h2>
       <p className="muted">
         Last changed by {changedBy} on {when(settings.changed_at)}.
       </p>

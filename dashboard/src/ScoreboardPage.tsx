@@ -9,6 +9,7 @@ import {
   when,
   type EvaluationRow,
 } from "./api";
+import { PageHeader } from "./PageHeader";
 import { AgentsInput, StartForm } from "./StartForm";
 import { RunStatus } from "./RunStatus";
 import { usePoll } from "./usePoll";
@@ -58,7 +59,10 @@ export function ScoreboardPage() {
   const evaluations = usePoll<EvaluationRow[]>("/api/evaluations");
   return (
     <div className="scoreboard">
-      <h1>Scoreboard</h1>
+      <PageHeader
+        title="Scoreboard"
+        lead="How well each version of the claim agent decides labelled claims, scored against our handlers' decisions and graded by the judge."
+      />
       <section className="panel" aria-labelledby="start-heading">
         <h2 id="start-heading">Start an evaluation</h2>
         <p className="muted">
@@ -77,14 +81,30 @@ export function ScoreboardPage() {
               <tr>
                 <th scope="col">Evaluation</th>
                 <th scope="col">Status</th>
-                <th scope="col">Decision accuracy</th>
-                <th scope="col">Accuracy</th>
-                <th scope="col">Grade</th>
-                <th scope="col">Cost of mistakes</th>
-                <th scope="col">Straight through</th>
-                <th scope="col">Cost per claim</th>
-                <th scope="col">Time per claim</th>
-                <th scope="col">Run time</th>
+                <th scope="col" className="number">
+                  Decision accuracy
+                </th>
+                <th scope="col" className="number">
+                  Accuracy
+                </th>
+                <th scope="col" className="number">
+                  Grade
+                </th>
+                <th scope="col" className="number">
+                  Cost of mistakes
+                </th>
+                <th scope="col" className="number">
+                  Straight through
+                </th>
+                <th scope="col" className="number">
+                  Cost per claim
+                </th>
+                <th scope="col" className="number">
+                  Time per claim
+                </th>
+                <th scope="col" className="number">
+                  Run time
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -93,7 +113,7 @@ export function ScoreboardPage() {
                   <td>
                     <div className="evaluation-cell">
                       <a href={`#/scoreboard/${String(run.run_id)}`}>
-                        Evaluation #{run.run_id}
+                        Evaluation {run.run_id}
                       </a>
                       <span className="muted">{when(run.started_at)}</span>
                       <span>
@@ -112,24 +132,30 @@ export function ScoreboardPage() {
                   <td>
                     <RunStatus status={run.status} />
                   </td>
-                  <td className="mono">
+                  <td className="number mono">
                     {percent(run.measures.decision_accuracy)}
                   </td>
-                  <td className="mono">{percent(run.measures.accuracy)}</td>
-                  <td className="mono">{gradeText(run.measures.grade)}</td>
-                  <td className="mono">
+                  <td className="number mono">
+                    {percent(run.measures.accuracy)}
+                  </td>
+                  <td className="number mono">
+                    {gradeText(run.measures.grade)}
+                  </td>
+                  <td className="number mono">
                     {money(run.measures.cost_of_mistakes)}
                   </td>
-                  <td className="mono">
+                  <td className="number mono">
                     {percent(run.measures.straight_through)}
                   </td>
-                  <td className="mono">
+                  <td className="number mono">
                     {modelCost(run.measures.cost_per_claim)}
                   </td>
-                  <td className="mono">
+                  <td className="number mono">
                     {duration(run.measures.seconds_per_claim)}
                   </td>
-                  <td className="mono">{duration(run.measures.seconds)}</td>
+                  <td className="number mono">
+                    {duration(run.measures.seconds)}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -38,3 +38,18 @@ export function DiffView({
     </figure>
   );
 }
+
+// A text with nothing before it to compare against, such as a first version
+export function TextView({
+  text,
+  label,
+}: Readonly<{ text: string; label: string }>) {
+  return (
+    <figure className="diff">
+      <figcaption className="muted">{label}</figcaption>
+      <pre className="plain-text" aria-label={label}>
+        {text}
+      </pre>
+    </figure>
+  );
+}

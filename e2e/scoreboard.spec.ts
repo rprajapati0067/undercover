@@ -61,9 +61,7 @@ test("the scoreboard shows an evaluation played out through the API", async ({
   await expect(row).toContainText("Finished");
   await expect(row).toContainText("0%");
   await expect(row).toContainText("2.10 of 3"); // graded by the judge's stand-in
-  await row
-    .getByRole("link", { name: `Evaluation #${String(run_id)}` })
-    .click();
+  await row.getByRole("link", { name: `Evaluation ${String(run_id)}` }).click();
   const claims = page.getByRole("table", { name: "Claims in this evaluation" });
   await expect(claims.locator("tbody tr")).toHaveCount(5);
   await expect(page.getByLabel("Measures")).toContainText("Straight through");

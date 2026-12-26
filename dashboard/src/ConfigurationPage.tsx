@@ -7,7 +7,7 @@ import {
   percent,
   when,
 } from "./api";
-import { DiffView } from "./DiffView";
+import { DiffView, TextView } from "./DiffView";
 import { useNames } from "./names";
 import { PageHeader } from "./PageHeader";
 import { usePoll } from "./usePoll";
@@ -62,14 +62,14 @@ function VersionDetail({ version }: Readonly<{ version: Configuration }>) {
         <dd>{heldOutInFull(version.scores)}</dd>
       </dl>
       <ModelChange version={version} />
-      <DiffView
-        lines={version.diff}
-        label={
-          version.version === 1
-            ? "The instructions"
-            : `Changes from version ${String(version.version - 1)}`
-        }
-      />
+      {version.version === 1 ? (
+        <TextView text={version.instructions} label="The instructions" />
+      ) : (
+        <DiffView
+          lines={version.diff}
+          label={`Changes from version ${String(version.version - 1)}`}
+        />
+      )}
     </section>
   );
 }

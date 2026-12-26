@@ -141,7 +141,7 @@ it("lists the evaluations with their measures", async () => {
     (cell) => cell.textContent,
   );
   expect(cells).toEqual([
-    `Evaluation #7${when(evaluationRun.started_at)}Held-out set, tiny · 2 claims25 claim agents at onceopenai/gpt-6-luna low`,
+    `Evaluation 7${when(evaluationRun.started_at)}Held-out set, tiny · 2 claims25 claim agents at onceopenai/gpt-6-luna low`,
     "Finished",
     "50%",
     "50%",
@@ -196,7 +196,9 @@ it("shows an evaluation's claims with the misses marked", async () => {
 it("shows an unknown evaluation", async () => {
   window.location.hash = "#/scoreboard/99";
   render(<App />);
-  expect(await screen.findByText("No evaluation 99.")).toBeDefined();
+  expect(
+    await screen.findByText(/no evaluation 99, or the backend/),
+  ).toBeDefined();
 });
 
 it("marks the scoreboard in the navigation", async () => {

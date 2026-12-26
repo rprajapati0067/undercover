@@ -12,6 +12,7 @@ import {
   type RunClaim,
   type RunSummary,
 } from "./api";
+import { PageHeader } from "./PageHeader";
 import { AgentsInput, StartForm } from "./StartForm";
 import { RunStatus } from "./RunStatus";
 import { usePoll } from "./usePoll";
@@ -198,8 +199,12 @@ export function QueuePage() {
   const run = usePoll<Run | null>("/api/runs/current");
   return (
     <div className="queue">
+      <PageHeader
+        title="Queue"
+        lead="The claims waiting for a decision, oldest first. A dispatch sends claim agents to work them; a payout over the approval limit waits for a senior handler's sign-off."
+      />
       <section className="panel" aria-labelledby="queue-heading">
-        <h2 id="queue-heading">Queue</h2>
+        <h2 id="queue-heading">Claims by status</h2>
         {claims.failed && (
           <p className="alert">The backend is not responding.</p>
         )}
@@ -213,7 +218,9 @@ export function QueuePage() {
               <th scope="col">Claim</th>
               <th scope="col">Customer</th>
               <th scope="col">Type</th>
-              <th scope="col">Claimed</th>
+              <th scope="col" className="number">
+                Claimed
+              </th>
               <th scope="col">Status</th>
               <th scope="col">Decision</th>
             </tr>
@@ -228,7 +235,7 @@ export function QueuePage() {
                 </td>
                 <td>{claim.customer_name}</td>
                 <td>{label(claim.claim_type)}</td>
-                <td className="mono">{money(claim.amount_claimed)}</td>
+                <td className="number mono">{money(claim.amount_claimed)}</td>
                 <td>
                   <span className={`pill status-${claim.status}`}>
                     {claimStatusLabels[claim.status]}

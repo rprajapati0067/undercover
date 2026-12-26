@@ -88,6 +88,8 @@ td.mono {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 1rem;
+  max-width: 1200px;
+  margin: 0 auto;
   padding: 1rem 1.5rem;
 }
 
@@ -118,6 +120,9 @@ nav a {
 
 nav a[aria-current="page"] {
   color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
 }
 
 main {
@@ -177,8 +182,8 @@ tbody tr:nth-child(odd) {
   display: inline-block;
   border-radius: 999px;
   padding: 0.1rem 0.6rem;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.85rem;
+  font-weight: 700;
   white-space: nowrap;
   color: var(--midnight);
   background: var(--sea-mist);
@@ -311,9 +316,32 @@ button:disabled {
 }
 
 select,
-input {
+input,
+textarea {
   font: inherit;
-  padding: 0.3rem;
+  accent-color: var(--sea-green);
+}
+
+select,
+input:not([type="checkbox"], [type="radio"]),
+textarea {
+  padding: 0.3rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--muted);
+  background: var(--page);
+  color: var(--ink);
+}
+
+input[type="number"] {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 .start {
@@ -351,8 +379,7 @@ td.mono {
 }
 
 .measures {
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  margin-bottom: 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
 }
 
 .measures .count {
@@ -470,6 +497,11 @@ button.secondary {
   margin: 0;
 }
 
+.signin h1,
+.signin p {
+  margin: 0;
+}
+
 .page-header {
   display: flex;
   flex-wrap: wrap;
@@ -480,6 +512,10 @@ button.secondary {
 }
 
 .page-header h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
   margin-bottom: 0.25rem;
 }
 
@@ -517,12 +553,8 @@ td.number {
   margin: 0;
 }
 
-tr[aria-current="true"] td {
-  font-weight: 600;
-}
-
 .diff {
-  margin: 0;
+  margin: 0 0 1rem;
 }
 
 .diff figcaption {
@@ -531,7 +563,7 @@ tr[aria-current="true"] td {
 
 .diff pre {
   margin: 0;
-  padding: 0.75rem 0;
+  padding: 0;
   border-radius: 8px;
   background: var(--page);
   white-space: pre-wrap;
@@ -546,6 +578,27 @@ tr[aria-current="true"] td {
   padding: 0 0.75rem;
 }
 
+.diff-line:first-child {
+  padding-top: 0.4rem;
+}
+
+.diff-line:last-child {
+  padding-bottom: 0.4rem;
+}
+
+.diff pre.plain-text,
+.plain-text {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--page);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
 .diff-mark {
   display: inline-block;
   width: 1.25rem;
@@ -558,8 +611,6 @@ tr[aria-current="true"] td {
 
 .diff-removed {
   background: color-mix(in srgb, var(--raspberry) 24%, transparent);
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--raspberry) 70%, transparent);
 }
 
 .diff-same {
@@ -617,11 +668,6 @@ tr[aria-current="true"] td {
 .settings input[type="number"] {
   width: 7rem;
   text-align: right;
-  border-radius: 6px;
-  border: 1px solid var(--muted);
-  background: var(--page);
-  color: var(--ink);
-  padding: 0.3rem 0.5rem;
 }
 
 .choices {
@@ -642,11 +688,6 @@ tr[aria-current="true"] td {
 
 .review textarea {
   width: 100%;
-  font: inherit;
-  border-radius: 6px;
-  border: 1px solid var(--muted);
-  background: var(--page);
-  color: var(--ink);
   padding: 0.5rem;
 }
 
@@ -672,30 +713,64 @@ tr[aria-current="true"] td {
 }
 
 .chart-accuracy {
-  stroke: var(--cerulean);
+  stroke: var(--sea-green);
 }
 
 .chart-grade {
-  stroke: var(--coral);
+  stroke: var(--marigold);
   stroke-dasharray: 6 4;
 }
 
 .chart-kept {
-  fill: var(--cerulean);
+  fill: var(--sea-green);
 }
 
 .chart-rolled-back {
   fill: var(--panel);
-  stroke: var(--cerulean);
+  stroke: var(--sea-green);
   stroke-width: 2;
 }
 
-.key-accuracy {
-  color: var(--cerulean);
-  font-weight: 600;
+/* A swatch beside each series' name: the bright colors are too light for text */
+.key-accuracy::before,
+.key-grade::before {
+  content: "";
+  display: inline-block;
+  width: 1.25rem;
+  height: 0.25rem;
+  margin-right: 0.35rem;
+  vertical-align: middle;
+  border-radius: 2px;
 }
 
-.key-grade {
-  color: var(--coral);
-  font-weight: 600;
+.key-accuracy::before {
+  background: var(--sea-green);
+}
+
+.key-grade::before {
+  background: var(--marigold);
+}
+
+.back {
+  margin: 0 0 0.5rem;
+}
+
+.page-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.run-finished {
+  background: var(--cerulean);
+  color: #ffffff;
+}
+
+.choices button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--sea-green) 22%, transparent);
+  box-shadow: inset 0 0 0 1px var(--sea-green);
+}
+
+.choices[role="group"] {
+  gap: 0.5rem;
+  margin-bottom: 1rem;
 }

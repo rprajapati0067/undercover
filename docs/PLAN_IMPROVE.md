@@ -301,15 +301,15 @@ No new commands. `npm run dev`, `npm run seed` and `npm run check` work as now. 
 
 ### Phase 6: the look of the whole dashboard, the live runs and the documents
 
-- [ ] `PageHeader`, navigation that shows where you are, aligned tables, matching buttons, and loading, empty and error states on every page, in both modes, on a laptop screen. Nothing on the existing pages changes how it works, and the existing tests still pass
-- [ ] Screenshots of every page in light and dark mode. A fresh subagent reviews them once, as a senior product designer would, against `docs/BRAND.md` and point 8, and I fix what it finds
-- [ ] `npm run check` green with `.env` moved aside
+- [x] `PageHeader`, navigation that shows where you are, aligned tables, matching buttons, and loading, empty and error states on every page, in both modes, on a laptop screen. Nothing on the existing pages changes how it works, and the existing tests still pass
+- [x] Screenshots of every page in light and dark mode. A fresh subagent reviews them once, as a senior product designer would, against `docs/BRAND.md` and point 8, and I fix what it finds. Fixed: the header aligned with the page, the current page underlined, every field themed alike with numbers in mono, removed diff lines without a strike-through, statuses as pills everywhere (a finished run in Cerulean), numbers right-aligned in every table, a first version shown as plain text rather than all added. The running run keeps its pulsing green, as you asked for in the swarm build
+- [x] `npm run check` green with `.env` moved aside
 - [ ] Live, after one `npm run seed`, with `npm run dev` and the default model. **You start the rounds and the dispatch from the dashboard**, as you asked; I check each step through the Playwright MCP server and the API:
   - [ ] Signed in as Dana, two rounds from the Improvement page: reject the first proposal with a reason, then approve the next and the rest. Each round shows as it happens; afterwards the rounds show scores before and after, verdict and cost; the Configuration page shows the versions and diffs; each round's improver traces are in one Langfuse session
   - [ ] How far version 1's two held-out runs differed on each measure, beside the noise and tolerance
   - [ ] A dispatch on the current version; Marcus can't sign off a held payout or change the settings; Dana signs it off and it's paid
   - [ ] What the live checks spent, which should be under $1
-- [ ] `docs/SPEC.md`, `docs/TECH_STACK.md` (including the stale queue-agent and default-model lines), `docs/PROCESS.md`, `docs/STATUS.md` and `data/README.md` updated
+- [x] `docs/SPEC.md`, `docs/TECH_STACK.md` (including the stale queue-agent and default-model lines), `docs/PROCESS.md`, `docs/STATUS.md` and `data/README.md` updated
 
 ## Risks to raise
 

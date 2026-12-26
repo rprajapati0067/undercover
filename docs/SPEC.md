@@ -34,11 +34,16 @@ To check the agent, a handler starts an evaluation from the dashboard: the agent
 - The scoreboard: each evaluation with its set, claim agents, model and status, and its decision accuracy, accuracy, cost of mistakes, straight-through rate, cost and time per claim and run time; and for each evaluation, its claims with our handler's decision beside the agent's and the misses marked.
 - Each claim in full, with the agent's decision and its reasons, and the sections of the wording and the manual it read.
 - What the agent is doing on a claim while it works, step by step.
-- The agent's instructions for working a claim, read only.
+- The claim agent's configuration: its instructions, model and reasoning effort, in versions, each with who proposed and approved it and why, its held-out scores and what it changed from the version before.
+- Improvement: the improver's rounds as they happen, a proposed change or recipe with what it changes for a senior handler to approve or reject with a reason, each round's held-out scores before and after with its verdict and cost, a chart of the versions tried, and the improver's recipe in versions.
+- The settings: the approval limit, our business objectives, the noise and tolerance of our rule, each round's spending limit and claim agents at once, and the models allowed. Every handler can see them; only a handler who can approve payouts over the limit changes them.
+- Each handler's name and role once they sign in.
 
 ## Rules
 
-- A payout over $1,000 needs a handler's sign-off. The agent can approve such a claim, but the payment waits until a handler signs off. The system must block the payment until then, even if the agent tries to pay.
+- A payout over the approval limit ($1,000 to start, a setting) needs a sign-off by a handler who can approve payouts over the limit. The agent can approve such a claim, but the payment waits until that handler signs off. The system must block the payment until then, even if the agent tries to pay.
+- Handlers sign in. Every action is taken as the signed-in handler. Starting, stopping or reviewing an improvement round and changing a setting need a handler who can approve payouts over the limit.
+- A new version of the claim agent becomes current only after a senior handler approves the change and it passes our rule on the held-out claims, which the improver never sees: it meets the business objectives, at least one measure improves by more than its noise, and none gets worse by more than its tolerance. A round never spends more than its spending limit.
 - Decisions follow the policy wording, and the claims manual where the wording leaves something open.
 - Our handlers' own decisions on these claims are in `data/evals/`. We use them to check the agent's work. The agent must never see them.
 - Amounts are in US dollars.
@@ -49,6 +54,5 @@ Everything is in `data/`, described in `data/README.md`: the claims queue, the p
 
 ## Not for now
 
-- No sign-in. Everyone who uses the screens sees everything.
 - No real payments.
 - No messages to customers.

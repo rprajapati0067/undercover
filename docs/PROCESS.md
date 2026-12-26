@@ -6,11 +6,11 @@
 
 - Python: ruff (lint and format), pyright, and pytest with 80% coverage
 - TypeScript: ESLint, Prettier, tsc, and vitest with 80% coverage
-- Playwright end-to-end tests, with a stand-in for the agent's service on port 8003
+- Playwright end-to-end tests, with a stand-in for the agent's service on port 8003 and one for Supabase Auth and the judge on port 8004
 
-`npm run check` never reads `.env`: it needs no Supabase, Langfuse or OpenRouter, and runs on SQLite and stub models.
+`npm run check` never reads `.env`: it needs no Supabase, Langfuse or OpenRouter, and runs on SQLite, stub models and a stub judge. The tests sign tokens with a key of their own and never call Supabase Auth.
 
-A live trial runs on the real model with `npm run dev`: reseed with `npm run seed`, then start a dispatch or an evaluation from the dashboard with the number of claim agents to run at once. These runs replace the old five-claim cap. While OpenRouter limits the account to 20 requests a minute, keep to 3 to 5 claim agents at once.
+A live trial runs on the real model with `npm run dev`: reseed with `npm run seed`, then start a dispatch or an evaluation from the dashboard with the number of claim agents to run at once. These runs replace the old five-claim cap. While OpenRouter limits the account to 20 requests a minute, keep to 3 to 5 claim agents at once, and set "claim agents at once" for rounds to 5 on the Settings page. Improvement rounds are started from the Improvement page by a senior handler, and each is capped by its spending limit.
 
 The pre-commit hook runs the format, lint, type and unit test checks on every commit.
 
@@ -35,7 +35,7 @@ When the last phase is done, run `npm run check` and report the results.
 
 ## Rules
 
-- Add tests with each change. Tests never call a model; use a stub model.
+- Add tests with each change. Tests never call a model, the judge or Supabase Auth; use stubs.
 - Outside a plan, commit each change once you have checked it.
 - Run `npm run check` before you hand work over.
 - Never use `git commit --no-verify`.

@@ -14,7 +14,7 @@ import {
 } from "./api";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Chart } from "./Chart";
-import { DiffView } from "./DiffView";
+import { DiffView, TextView } from "./DiffView";
 import { useNames } from "./names";
 import { OVER_LIMIT_ONLY, useHandler } from "./handler";
 import { PageHeader } from "./PageHeader";
@@ -44,6 +44,11 @@ function verdict(round: Round) {
   return round.kept ? "Kept" : "Rolled back";
 }
 
+const TITLE = "Improvement";
+const LEAD =
+  "The improver proposes changes to the claim agent. A senior handler reviews each one, and our rule keeps a version only if it does better on claims the improver never sees.";
+
+// The page's header with Start or Stop on the right, for a senior handler
 function Controls({
   improvement,
   refresh,
@@ -52,12 +57,22 @@ function Controls({
   const [confirming, setConfirming] = useState<"start" | "stop">();
   const [message, setMessage] = useState("");
   const open = improvement.round?.status === "open" ? improvement.round : null;
+  const modelName = !improvement.can_run && (
+    <p className="notice">
+      MODEL_NAME is set, so the judge grades nothing and every version a round
+      tries is rolled back.
+    </p>
+  );
   if (!handler.can_approve_over_limit)
     return (
-      <p className="notice">
-        You can follow the rounds here but not start, stop or review them.{" "}
-        {OVER_LIMIT_ONLY}
-      </p>
+      <>
+        <PageHeader title={TITLE} lead={LEAD} />
+        {modelName}
+        <p className="notice">
+          You can follow the rounds here but not start, stop or review them.{" "}
+          {OVER_LIMIT_ONLY}
+        </p>
+      </>
     );
   const act = () => {
     const path = open
@@ -76,33 +91,30 @@ function Controls({
       });
   };
   return (
-    <div className="form-actions start-round">
-      {!improvement.can_run && (
-        <p className="notice">
-          MODEL_NAME is set, so the judge grades nothing and every version a
-          round tries is rolled back.
-        </p>
-      )}
-      {open ? (
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => {
-            setConfirming("stop");
-          }}
-        >
-          Stop round {open.round_id}
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            setConfirming("start");
-          }}
-        >
-          Start a round
-        </button>
-      )}
+    <>
+      <PageHeader title={TITLE} lead={LEAD}>
+        {open ? (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setConfirming("stop");
+            }}
+          >
+            Stop round {open.round_id}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setConfirming("start");
+            }}
+          >
+            Start a round
+          </button>
+        )}
+      </PageHeader>
+      {modelName}
       {message && <p role="status">{message}</p>}
       {confirming === "start" && (
         <ConfirmDialog
@@ -135,7 +147,7 @@ function Controls({
           </p>
         </ConfirmDialog>
       )}
-    </div>
+    </>
   );
 }
 
@@ -328,12 +340,18 @@ function Rounds({ rounds }: Readonly<{ rounds: Round[] }>) {
           <table aria-labelledby="rounds-heading">
             <thead>
               <tr>
-                <th scope="col">Round</th>
+                <th scope="col" className="number">
+                  Round
+                </th>
                 <th scope="col">Started</th>
                 <th scope="col">Stage</th>
                 <th scope="col">Version tried</th>
-                <th scope="col">Held-out before</th>
-                <th scope="col">Held-out after</th>
+                <th scope="col" className="number">
+                  Held-out before
+                </th>
+                <th scope="col" className="number">
+                  Held-out after
+                </th>
                 <th scope="col">Verdict</th>
                 <th scope="col" className="number">
                   Cost
@@ -343,12 +361,12 @@ function Rounds({ rounds }: Readonly<{ rounds: Round[] }>) {
             <tbody>
               {rounds.map((r) => (
                 <tr key={r.round_id}>
-                  <td>{r.round_id}</td>
+                  <td className="number mono">{r.round_id}</td>
                   <td>{when(r.started_at)}</td>
                   <td>{STAGES[r.stage]}</td>
                   <td>{r.version_tried ?? "-"}</td>
-                  <td>{scoresText(r.before)}</td>
-                  <td>{scoresText(r.after)}</td>
+                  <td className="number">{scoresText(r.before)}</td>
+                  <td className="number">{scoresText(r.after)}</td>
                   <td title={r.why ?? undefined}>{verdict(r)}</td>
                   <td className="number mono">{money(r.cost)}</td>
                 </tr>
@@ -374,7 +392,7 @@ function Recipes({ recipes }: Readonly<{ recipes: Recipe[] }>) {
           <button
             key={r.version}
             type="button"
-            className={r.version === shown.version ? "" : "secondary"}
+            className="secondary"
             aria-pressed={r.version === shown.version}
             onClick={() => {
               setChosen(r.version);
@@ -392,26 +410,21 @@ function Recipes({ recipes }: Readonly<{ recipes: Recipe[] }>) {
         <dt>Approved by</dt>
         <dd>{name(shown.approved_by)}</dd>
       </dl>
-      <DiffView
-        lines={shown.diff}
-        label={
-          shown.version === 1
-            ? "The recipe"
-            : `Changes from recipe ${String(shown.version - 1)}`
-        }
-      />
+      {shown.version === 1 ? (
+        <TextView text={shown.recipe} label="The recipe" />
+      ) : (
+        <DiffView
+          lines={shown.diff}
+          label={`Changes from recipe ${String(shown.version - 1)}`}
+        />
+      )}
     </section>
   );
 }
 
 export function ImprovementPage() {
   const improvement = usePoll<Improvement>("/api/improvement");
-  const header = (
-    <PageHeader
-      title="Improvement"
-      lead="The improver proposes changes to the claim agent. A senior handler reviews each one, and our rule keeps a version only if it does better on claims the improver never sees."
-    />
-  );
+  const header = <PageHeader title={TITLE} lead={LEAD} />;
   if (improvement.failed && !improvement.data)
     return (
       <>
@@ -432,7 +445,6 @@ export function ImprovementPage() {
   const data = improvement.data;
   return (
     <>
-      {header}
       <Controls improvement={data} refresh={improvement.refresh} />
       {data.round && (
         <CurrentRound round={data.round} refresh={improvement.refresh} />

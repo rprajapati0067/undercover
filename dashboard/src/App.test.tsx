@@ -438,7 +438,9 @@ it("shows a claim with no decision yet", async () => {
 it("shows an unknown claim", async () => {
   window.location.hash = "#/claims/CLM-0000";
   render(<App />);
-  expect(await screen.findByText("No claim CLM-0000.")).toBeDefined();
+  expect(
+    await screen.findByText(/no claim CLM-0000, or the backend/),
+  ).toBeDefined();
 });
 
 it("follows the links between pages", async () => {

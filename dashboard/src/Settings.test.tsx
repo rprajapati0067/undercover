@@ -255,9 +255,10 @@ it("shows the versions, the current one and what it changed", async () => {
   expect(
     await screen.findByRole("heading", { name: "Version 1" }),
   ).toBeDefined();
-  expect(
-    screen.getByText("The instructions: 2 lines added, 0 removed"),
-  ).toBeDefined();
+  expect(screen.getByLabelText("The instructions").textContent).toBe(
+    "Decide by the wording.\nApprove when unsure.",
+  );
+  expect(screen.getByText("The instructions")).toBeDefined();
 });
 
 it("says when the versions can't be loaded", async () => {

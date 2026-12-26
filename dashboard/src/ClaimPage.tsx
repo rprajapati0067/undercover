@@ -10,6 +10,7 @@ import {
   when,
 } from "./api";
 import { useHandler } from "./handler";
+import { PageHeader } from "./PageHeader";
 import { usePoll } from "./usePoll";
 
 function SignOff({
@@ -115,12 +116,12 @@ function ClaimFacts({ claim }: Readonly<{ claim: ClaimDetail }>) {
           {details.items.map((item) => (
             <tr key={item.description}>
               <td>{item.description}</td>
-              <td className="mono">{money(item.amount)}</td>
+              <td className="number mono">{money(item.amount)}</td>
             </tr>
           ))}
           <tr>
             <th scope="row">Claimed</th>
-            <td className="mono">{money(details.amount_claimed)}</td>
+            <td className="number mono">{money(details.amount_claimed)}</td>
           </tr>
         </tbody>
       </table>
@@ -138,34 +139,56 @@ function ClaimFacts({ claim }: Readonly<{ claim: ClaimDetail }>) {
 export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
   const claim = usePoll<ClaimDetail>(`/api/claims/${claimId}`);
   const steps = usePoll<Step[]>(`/api/claims/${claimId}/steps`);
+  const toQueue = { href: "#/", label: "Back to the queue" };
   if (claim.failed && !claim.data)
-    return <p className="alert">No claim {claimId}.</p>;
-  if (!claim.data) return <p className="muted">Loading {claimId}…</p>;
+    return (
+      <>
+        <PageHeader title={claimId} back={toQueue} />
+        <p className="alert">
+          There&apos;s no claim {claimId}, or the backend isn&apos;t running. Go
+          back to the queue and choose one from the list.
+        </p>
+      </>
+    );
+  if (!claim.data)
+    return (
+      <>
+        <PageHeader title={claimId} back={toQueue} />
+        <p className="muted">Loading {claimId}…</p>
+      </>
+    );
   const reads = steps.data?.filter((s) => s.kind === "read") ?? [];
   return (
     <div className="claim">
-      <p>
-        {claim.data.evaluation_id === null ? (
-          <a href="#/">Back to the queue</a>
-        ) : (
-          <a href={`#/scoreboard/${String(claim.data.evaluation_id)}`}>
-            Back to evaluation {claim.data.evaluation_id}
-          </a>
-        )}
-      </p>
-      <h1>
-        <span className="mono">{claimId}</span>{" "}
-        <span className={`pill status-${claim.data.status}`}>
-          {claimStatusLabels[claim.data.status]}
-        </span>
-      </h1>
-      {claim.data.copy_of && (
-        <p className="muted">
-          A copy of <span className="mono">{claim.data.copy_of}</span> for
-          evaluation {claim.data.evaluation_id}. Nobody signs off a copy; a
-          payout held for sign-off counts as finished.
-        </p>
-      )}
+      <PageHeader
+        back={
+          claim.data.evaluation_id === null
+            ? toQueue
+            : {
+                href: `#/scoreboard/${String(claim.data.evaluation_id)}`,
+                label: `Back to evaluation ${String(claim.data.evaluation_id)}`,
+              }
+        }
+        title={
+          <>
+            <span className="mono">{claimId}</span>{" "}
+            <span className={`pill status-${claim.data.status}`}>
+              {claimStatusLabels[claim.data.status]}
+            </span>
+          </>
+        }
+        lead={
+          claim.data.copy_of ? (
+            <>
+              A copy of <span className="mono">{claim.data.copy_of}</span> for
+              evaluation {claim.data.evaluation_id}. Nobody signs off a copy; a
+              payout held for sign-off counts as finished.
+            </>
+          ) : (
+            "The claim as the customer sent it, the agent's decision and every step it took."
+          )
+        }
+      />
       <div className="columns">
         <div>
           <section className="panel" aria-labelledby="decision-heading">
