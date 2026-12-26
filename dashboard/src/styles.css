@@ -629,3 +629,73 @@ tr[aria-current="true"] td {
   flex-wrap: wrap;
   gap: 1.25rem;
 }
+
+.round-stage {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.round-stage .pulse {
+  background: var(--sea-green);
+}
+
+.review textarea {
+  width: 100%;
+  font: inherit;
+  border-radius: 6px;
+  border: 1px solid var(--muted);
+  background: var(--page);
+  color: var(--ink);
+  padding: 0.5rem;
+}
+
+.chart svg {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+}
+
+.chart-grid {
+  stroke: var(--row);
+}
+
+.chart-label {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.chart-accuracy,
+.chart-grade {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.chart-accuracy {
+  stroke: var(--cerulean);
+}
+
+.chart-grade {
+  stroke: var(--coral);
+  stroke-dasharray: 6 4;
+}
+
+.chart-kept {
+  fill: var(--cerulean);
+}
+
+.chart-rolled-back {
+  fill: var(--panel);
+  stroke: var(--cerulean);
+  stroke-width: 2;
+}
+
+.key-accuracy {
+  color: var(--cerulean);
+  font-weight: 600;
+}
+
+.key-grade {
+  color: var(--coral);
+  font-weight: 600;
+}

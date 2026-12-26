@@ -3,6 +3,7 @@ import { getJson, setAccessToken } from "./api";
 import { ClaimPage } from "./ClaimPage";
 import { ConfigurationPage } from "./ConfigurationPage";
 import { EvaluationPage } from "./EvaluationPage";
+import { ImprovementPage } from "./ImprovementPage";
 import { QueuePage } from "./QueuePage";
 import { ScoreboardPage } from "./ScoreboardPage";
 import { SettingsPage } from "./SettingsPage";
@@ -32,6 +33,7 @@ function Page({ hash }: Readonly<{ hash: string }>) {
   if (evaluation) return <EvaluationPage runId={evaluation[1]} />;
   if (hash === "#/scoreboard") return <ScoreboardPage />;
   if (hash === "#/configuration") return <ConfigurationPage />;
+  if (hash === "#/improvement") return <ImprovementPage />;
   if (hash === "#/settings") return <SettingsPage />;
   return <QueuePage />;
 }
@@ -40,6 +42,7 @@ const PAGES = [
   ["#/", "Queue"],
   ["#/scoreboard", "Scoreboard"],
   ["#/configuration", "Configuration"],
+  ["#/improvement", "Improvement"],
   ["#/settings", "Settings"],
 ] as const;
 

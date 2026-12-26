@@ -197,6 +197,80 @@ export interface HeldOutScores {
   seconds_per_claim: number;
 }
 
+export type RoundStage =
+  | "first_evaluations"
+  | "improver_working"
+  | "change_waiting"
+  | "evaluations"
+  | "verdict"
+  | "recipe_waiting"
+  | "finished"
+  | "stopped";
+
+export interface Proposal {
+  kind: "change" | "recipe";
+  args: Record<string, string>;
+  diff: DiffLine[];
+  model_before?: string;
+  reasoning_effort_before?: string;
+}
+
+export interface Review {
+  decision: "approve" | "reject";
+  reason: string;
+  handler_id: string;
+  kind: "change" | "recipe";
+  at: string;
+}
+
+export interface Round {
+  round_id: number;
+  status: "open" | "finished" | "stopped";
+  stage: RoundStage;
+  progress: string | null;
+  recipe_version: number;
+  version_tried: number | null;
+  reason: string | null;
+  before: HeldOutScores | null;
+  after: HeldOutScores | null;
+  kept: boolean | null;
+  why: string | null;
+  proposal: Proposal | null;
+  reviews: Review[];
+  started_by: string;
+  started_at: string;
+  finished_at: string | null;
+  cost: number;
+  spending_limit: number;
+}
+
+export interface ChartPoint {
+  version: number;
+  accuracy: number;
+  grade: number | null;
+  kept: boolean;
+}
+
+export interface Recipe {
+  version: number;
+  recipe: string;
+  reason: string;
+  proposed_by: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  created_at: string;
+  diff: DiffLine[];
+}
+
+export interface Improvement {
+  round: Round | null;
+  rounds: Round[];
+  chart: ChartPoint[];
+  recipes: Recipe[];
+  current_version: number;
+  can_run: boolean;
+}
+
 export interface Configurations {
   current: number;
   model_name: string | null;

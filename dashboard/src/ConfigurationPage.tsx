@@ -2,25 +2,15 @@ import { useState } from "react";
 import {
   type Configuration,
   type Configurations,
-  type Handler,
   type HeldOutScores,
   gradeText,
   percent,
   when,
 } from "./api";
 import { DiffView } from "./DiffView";
+import { useNames } from "./names";
 import { PageHeader } from "./PageHeader";
 import { usePoll } from "./usePoll";
-
-function useNames() {
-  const handlers = usePoll<Handler[]>("/api/handlers");
-  return (id: string | null) => {
-    if (id === null) return "-";
-    if (id === "seed") return "Our team";
-    if (id === "improver") return "The improver";
-    return handlers.data?.find((h) => h.handler_id === id)?.name ?? id;
-  };
-}
 
 function ModelChange({ version }: Readonly<{ version: Configuration }>) {
   const now = `${version.model} at ${version.reasoning_effort}`;

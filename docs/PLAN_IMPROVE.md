@@ -294,10 +294,10 @@ No new commands. `npm run dev`, `npm run seed` and `npm run check` work as now. 
 
 ### Phase 5: the Improvement page
 
-- [ ] Start and stop with confirmation; the stage as it happens; a proposal with its diff and model and effort before and after; Approve, and Reject with a reason; a non-senior handler sees why they can't
-- [ ] The rounds newest first with scores before and after, verdict and cost; the SVG chart; the recipe's versions with the diff
-- [ ] Vitest for each state: no round, first evaluations 2 of 3, waiting for approval, finished, stopped
-- [ ] End-to-end: the test plays a round out through the API as the service would, records a proposal, and Dana approves it on the page; the agent stand-in records the approval with Dana's handler id
+- [x] Start and stop with confirmation; the stage as it happens; a proposal with its diff and model and effort before and after; Approve, and Reject with a reason; a non-senior handler sees why they can't
+- [x] The rounds newest first with scores before and after, verdict and cost; the SVG chart; the recipe's versions with the diff
+- [x] Vitest for each state: no round, first evaluations 2 of 3, waiting for approval, finished, stopped
+- [x] End-to-end: the test plays a round out through the API as the service would, records a proposal, and Dana approves it on the page; the agent stand-in records the approval with Dana's handler id. The stand-in also records the start of a round, which the test checks first
 
 ### Phase 6: the look of the whole dashboard, the live runs and the documents
 

@@ -1,9 +1,10 @@
 // A stand-in for the agent's service in the end-to-end tests: it records each
-// resume and each start of a dispatch or evaluation.
+// resume, each start of a dispatch, evaluation or round, and each review.
 import { createServer } from "node:http";
 
 const resumed = [];
 const started = [];
+const reviewed = [];
 
 const send = (response, status, body) => {
   response.writeHead(status, { "Content-Type": "application/json" });
@@ -19,17 +20,23 @@ const read = async (request) => {
 createServer(async (request, response) => {
   const url = request.url ?? "";
   const match = /^\/api\/claims\/([^/]+)\/resume$/.exec(url);
-  if (request.method === "POST" && match) {
+  const review = /^\/api\/rounds\/(\d+)\/review$/.exec(url);
+  if (request.method === "POST" && review) {
+    reviewed.push({ round_id: Number(review[1]), ...(await read(request)) });
+    send(response, 202, { status: "accepted" });
+  } else if (request.method === "POST" && match) {
     resumed.push(match[1]);
     send(response, 202, { status: "accepted" });
   } else if (
     request.method === "POST" &&
-    (url === "/api/dispatches" || url === "/api/evaluations")
+    ["/api/dispatches", "/api/evaluations", "/api/rounds"].includes(url)
   ) {
     started.push({ path: url, body: await read(request) });
     send(response, 202, { status: "accepted" });
   } else if (url === "/api/resumed") {
     send(response, 200, resumed);
+  } else if (url === "/api/reviewed") {
+    send(response, 200, reviewed);
   } else if (url === "/api/started") {
     send(response, 200, started);
   } else if (url === "/api/health") {
