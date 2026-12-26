@@ -40,6 +40,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="UnderCover", lifespan=lifespan)
 app.include_router(claims.router)
+app.include_router(claims.records_router)
 app.include_router(documents.router)
 app.include_router(runs.router)
 app.include_router(agent_service.router)
@@ -69,12 +70,14 @@ def get_signed_in_handler(handler: SignedIn) -> dict[str, Any]:
 
 AGENT_OPERATIONS = {
     "get_claim",
-    "list_sections",
+    "get_policy",
+    "get_claim_history",
+    "search_documents",
     "read_section",
     "calculate_payout",
     "record_decision",
     "pay_claim",
-}  # what the claim agent calls, and so what the Gateway makes its tools from
+}  # the claim agent's operations, which the Gateway makes its tools from
 
 
 @app.get(

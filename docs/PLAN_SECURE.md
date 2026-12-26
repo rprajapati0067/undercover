@@ -17,7 +17,7 @@ The improver and sign-in are built (`docs/PLAN_IMPROVE.md`, `docs/STATUS.md`):
 
 Where the brief's notes and our build don't line up, I follow the brief's intent:
 
-- **The agent's eight operations.** Our claim agent uses six: `get_claim` (which already returns the policy, the customer and the claim history), `list_sections`, `read_section`, `calculate_payout`, `record_decision` and `pay_claim`. Our backend has no `get_policy`, `get_claim_history` or `search_documents`. As you chose, the agent's API document has exactly our six. The claim agent's tools don't change, as "What stays the same" asks. Lab 2's cell that calls `search_documents` would use `read_section` with our build.
+- **The agent's eight operations.** Our claim agent uses six: `get_claim` (which already returns the policy, the customer and the claim history), `list_sections`, `read_section`, `calculate_payout`, `record_decision` and `pay_claim`. Our backend has no `get_policy`, `get_claim_history` or `search_documents`. You first chose our six. After Phase 4, running Lab 2, you asked for all eight, so the backend gained `get_policy`, `get_claim_history` and `search_documents`, and the agent's API document has exactly the brief's eight. The claim agent's own tools and instructions don't change, as "What stays the same" asks: it still finds sections with `list_sections`, which stays a route for it but isn't on the Gateway.
 - **`agent/connection.py` and `agent/api.py`.** Ours is `call()` in `agent/backend_api.py`, so the key goes there, read as each request is sent.
 - **`agent/harness.py`.** Ours is `agent/main.py`. The check becomes the graph's first node there.
 - **`e2e/api.ts`.** Ours has no such file. The specs that play the agent call the backend through Playwright's `request`, and the agent's stand-in is `e2e/agent-standin.mjs`. Both send the test backend's fixed key.
@@ -76,7 +76,7 @@ Where the brief's notes and our build don't line up, I follow the brief's intent
 ### 3. The agent's own API, and a sign-off that pays
 
 - **`GET /api/agent/openapi.json`** (`get_agent_api`, guarded by `KeyOrHandler`):
-  - It's built with FastAPI's `get_openapi` from the app's own routes, filtered to the six operation ids.
+  - It's built with FastAPI's `get_openapi` from the app's own routes, filtered to the brief's eight operation ids (six at first; see "The agent's eight operations").
   - Each keeps its operation id and one-line docstring, and the payment keeps its `amount` input.
   - It has no `servers` entry, since Lab 2 adds the app's address.
 - **The payment checks the limit first.** `pay_claim` reads the approval limit in force from the settings. An amount over it is refused with a 403 that names the limit, before the claim is looked up. An over-limit payment gets the same answer on any claim, even one never approved.
@@ -136,7 +136,7 @@ The live checks for every step come at the end, after one `npm run seed`, as the
 ### Phase 3: the agent's own API, and a sign-off that pays
 
 - [x] Tests:
-  - `GET /api/agent/openapi.json` has exactly the six operations, no `servers` and no key parameter, and refuses a request with neither the key nor a sign-in
+  - `GET /api/agent/openapi.json` has exactly the eight operations, no `servers` and no key parameter, and refuses a request with neither the key nor a sign-in
   - a payment over the limit on a claim that was never approved is refused with a 403 naming the limit
   - a sign-off pays the claim once, and a second sign-off is refused
   - an agent resumed after a sign-off makes no payment call

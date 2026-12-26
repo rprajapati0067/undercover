@@ -77,6 +77,16 @@ def expect_status(row: RowMapping, status: str) -> None:
         raise HTTPException(409, f"{row['claim_id']} is {row['status']}, not {status}")
 
 
+def plan_of(db: Connection, policy: dict[str, Any]) -> dict[str, Any]:
+    """A policy's plan with its limits, deductible and the add-ons it has."""
+    plans = record(db, "plans", "all")
+    plan = next(p for p in plans["plans"] if p["plan"] == policy["plan"])
+    return plan | {
+        "deductible_applies_to": plans["deductible_applies_to"],
+        "add_ons": [a for a in plans["add_ons"] if a["add_on"] in policy["add_ons"]],
+    }
+
+
 def summary(row: RowMapping) -> dict[str, Any]:
     """Return a claim's place in the queue and its outcome."""
     return {
@@ -163,18 +173,10 @@ def get_claim(claim_id: str, db: Db) -> dict[str, Any]:
     row = find(db, claim_id)
     claim = json.loads(row["data"])
     policy = record(db, "policies", claim["policy_id"])
-    plans = record(db, "plans", "all")
-    plan = next(p for p in plans["plans"] if p["plan"] == policy["plan"])
     return summary(row) | {
         "claim": claim,
         "policy": policy,
-        "plan": plan
-        | {
-            "deductible_applies_to": plans["deductible_applies_to"],
-            "add_ons": [
-                a for a in plans["add_ons"] if a["add_on"] in policy["add_ons"]
-            ],
-        },
+        "plan": plan_of(db, policy),
         "customer": record(db, "customers", claim["customer_id"]),
     }
 
@@ -315,3 +317,35 @@ def record_usage(claim_id: str, body: Usage, db: Db) -> dict[str, str]:
     find(db, claim_id)
     db.execute(insert(usage).values(claim_id=claim_id, **body.model_dump()))
     return {"status": "recorded"}
+
+
+# The Gateway's way to a policy and a claim history; get_claim gives both too
+records_router = APIRouter(prefix="/api")
+
+
+@records_router.get(
+    "/policies/{policy_id}", operation_id="get_policy", dependencies=[AgentKey]
+)
+def get_policy(policy_id: str, db: Db) -> dict[str, Any]:
+    """Get a policy with its plan, limits and add-ons."""
+    policy = record(db, "policies", policy_id)
+    if policy is None:
+        raise HTTPException(404, f"No policy {policy_id}")
+    return {"policy": policy, "plan": plan_of(db, policy)}
+
+
+@records_router.get(
+    "/customers/{customer_id}/claims",
+    operation_id="get_claim_history",
+    dependencies=[AgentKey],
+)
+def get_claim_history(customer_id: str, db: Db) -> dict[str, Any]:
+    """Get a customer's earlier claims, with their dates, outcomes and amounts."""
+    customer = record(db, "customers", customer_id)
+    if customer is None:
+        raise HTTPException(404, f"No customer {customer_id}")
+    return {
+        "customer_id": customer_id,
+        "customer_since": customer["customer_since"],
+        "previous_claims": customer["previous_claims"],
+    }

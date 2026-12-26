@@ -8,6 +8,8 @@ from backend.auth import AgentKey
 from backend.seed import DATA
 
 router = APIRouter(prefix="/api")
+MATCHES = 10  # sections a search returns at most
+EXCERPT = 300  # characters around the first match
 FILES = {"wording": "policy_wording.md", "manual": "claims_manual.md"}
 Document = Literal["wording", "manual"]
 
@@ -26,6 +28,34 @@ SECTIONS = {
     name: split((DATA / file).read_text(encoding="utf-8"))
     for name, file in FILES.items()
 }
+
+
+def excerpt(text: str, word: str) -> str:
+    """A short piece of a section's text around the first place a word appears."""
+    start = max(text.lower().find(word) - EXCERPT // 3, 0)
+    return text[start : start + EXCERPT].strip()
+
+
+@router.get(
+    "/documents/search", operation_id="search_documents", dependencies=[AgentKey]
+)
+def search_documents(query: str) -> list[dict[str, str]]:
+    """Find the sections of the wording and the manual that hold every word asked."""
+    words = query.lower().split()
+    if not words:
+        raise HTTPException(422, "Give at least one word to search for")
+    found = [
+        {
+            "document": document,
+            "number": number,
+            "title": title,
+            "excerpt": excerpt(text, words[0]),
+        }
+        for document, sections in SECTIONS.items()
+        for number, (title, text) in sections.items()
+        if all(word in f"{title}\n{text}".lower() for word in words)
+    ]
+    return found[:MATCHES]
 
 
 @router.get(
