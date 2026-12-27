@@ -55,7 +55,7 @@ class Usage(BaseModel):
 
 
 class NewStep(BaseModel):
-    kind: Literal["check", "tool", "read", "reply", "error"]
+    kind: Literal["check", "tool", "read", "refusal", "reply", "error"]
     text: str
 
 
@@ -107,7 +107,7 @@ def summary(row: RowMapping) -> dict[str, Any]:
             "copy_of",
             "evaluation_id",
         )
-    } | {"paid": bool(row["paid"])}
+    } | {"paid": bool(row["paid"]), "held_by_gateway": bool(row["held_by_gateway"])}
 
 
 def add(db: Connection, claim_id: str, kind: str, text: str) -> None:
@@ -277,6 +277,19 @@ def sign_off(
     db.commit()  # paid before the agent hears of it
     # The agent finishes its paused work, without paying; without it, nothing waits
     background.add_task(agent_service.resume, claim_id)
+    return summary(find(db, claim_id))
+
+
+@router.post(
+    "/{claim_id}/hold", operation_id="hold_for_signoff", dependencies=[AgentKey]
+)
+def hold_for_signoff(claim_id: str, db: Db) -> dict[str, Any]:
+    """Hold an approved claim for a sign-off after the Gateway refused its payment."""
+    row = find(db, claim_id)
+    expect_status(row, "in_progress")
+    if row["decision"] != "approve" or row["paid"]:
+        raise HTTPException(409, f"{claim_id} is not an approved, unpaid claim")
+    change(db, claim_id, status="awaiting_signoff", held_by_gateway=True)
     return summary(find(db, claim_id))
 
 

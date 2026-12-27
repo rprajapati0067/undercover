@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, ToolMessage
 
-from agent import checkpoint, improver, main, service, tracing
+from agent import checkpoint, direct, improver, main, service, tools, tracing
 from agent import improver_api as api
 from conftest import DANA, StubModel
 
@@ -258,15 +258,18 @@ def test_the_service_starts_a_round_and_carries_it_on_after_a_review(
 
 
 def test_the_claim_agent_cant_reach_the_scores_or_the_handlers_decisions():
-    tools = {t.name for t in main.claim_tools("CLM-1001")}
-    assert tools == {
+    claim = tools.ClaimContext("CLM-1001", "POL-2001", "CUS-3001")
+    names = {t.name for t in tools.claim_tools(claim, direct)}
+    assert names == {
         "get_claim",
-        "list_sections",
+        "get_policy",
+        "get_claim_history",
+        "search_documents",
         "read_section",
         "calculate_payout",
         "record_decision",
     }
-    source = inspect.getsource(main)
+    source = inspect.getsource(main) + inspect.getsource(tools)
     for path in ("/api/improver", "/api/evaluations", "/api/improvement", "answers"):
         assert path not in source
 

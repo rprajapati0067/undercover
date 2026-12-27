@@ -249,3 +249,29 @@ def test_every_operation_is_well_formed(client):
 def test_list_handlers(client):
     handlers = client.get("/api/handlers").json()
     assert [h["handler_id"] for h in handlers] == ["HND-01", "HND-02", "HND-03"]
+
+
+def test_a_payment_the_gateway_refused_is_held_for_a_sign_off(client, new_run):
+    start(client, "CLM-1001", new_run())
+    decide(client, "CLM-1001", payout=420.0)
+    held = client.post("/api/claims/CLM-1001/hold").json()
+    assert (held["status"], held["held_by_gateway"], held["paid"]) == (
+        "awaiting_signoff",
+        True,
+        False,
+    )
+    signed = client.post("/api/claims/CLM-1001/signoff", headers=DANA).json()
+    assert (signed["status"], signed["paid"]) == ("decided", True)
+
+
+def test_only_an_approved_unpaid_claim_in_progress_is_held(client, new_run):
+    assert client.post("/api/claims/CLM-1001/hold").status_code == 409  # waiting
+    start(client, "CLM-1001", new_run())
+    assert client.post("/api/claims/CLM-1001/hold").status_code == 409  # undecided
+    start(client, "CLM-1002", new_run())
+    decide(client, "CLM-1002", decision="decline", payout=0)
+    assert client.post("/api/claims/CLM-1002/hold").status_code == 409  # declined
+    start(client, "CLM-1004", new_run())
+    decide(client, "CLM-1004", payout=420.0)
+    client.post("/api/claims/CLM-1004/pay", json={"amount": 420.0})
+    assert client.post("/api/claims/CLM-1004/hold").status_code == 409  # paid

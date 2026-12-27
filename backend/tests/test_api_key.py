@@ -16,7 +16,8 @@ GUARDS = {
 EXPECTED = {
     "key": {
         "start_claim", "record_decision", "pay_claim", "calculate_payout",
-        "fail_claim", "add_step", "record_usage", "get_claim_configuration",
+        "fail_claim", "hold_for_signoff", "add_step", "record_usage",
+        "get_claim_configuration",
         "list_sections", "read_section", "get_policy", "get_claim_history",
         "search_documents", "create_run", "stop_runs",
         "take_run_claims", "finish_run", "may_start_claim", "create_round",

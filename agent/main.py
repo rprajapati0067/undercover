@@ -5,7 +5,8 @@ import json
 import os
 import time
 import uuid
-from typing import Annotated, Any, Literal, TypedDict, cast
+from types import ModuleType
+from typing import Annotated, Any, TypedDict, cast
 
 import httpx
 from langchain_core.exceptions import ModelRateLimitError, ModelTimeoutError
@@ -18,7 +19,7 @@ from langchain_core.messages import (
     ToolCall,
     ToolMessage,
 )
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
@@ -26,11 +27,12 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, RetryPolicy, interrupt
 from pydantic import SecretStr, ValidationError
 
-from agent import check
+from agent import check, tools
 from agent.backend_api import BackendError, call
 from agent.checkpoint import checkpointer
+from agent.gateway import GatewayRefused
+from agent.mcp_call import Refused
 from agent.tracing import thread_config
-from backend.payout import Benefit, Line
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 NO_EFFORT = "default"  # a model run with no reasoning effort set
@@ -41,7 +43,6 @@ CLAIM_MODEL_CALLS = 30
 RECURSION_LIMIT = 100
 PASSED_ON = (ModelRateLimitError, ModelTimeoutError)  # the dispatcher retries these
 DOCUMENT_NAMES = {"wording": "Policy wording", "manual": "Claims manual"}
-Document = Literal["wording", "manual"]
 
 
 def model(config: dict[str, Any]) -> ChatOpenAI:
@@ -87,57 +88,9 @@ def step(kind: str, text: str, claim_id: str) -> None:
     call("POST", f"/api/claims/{claim_id}/steps", {"kind": kind, "text": text})
 
 
-def claim_tools(claim_id: str) -> list[BaseTool]:
-    """Return the claim agent's tools, each bound to its claim."""
-
-    @tool
-    def get_claim() -> str:
-        """Get the claim with its policy, plan, customer and claim history."""
-        return json.dumps(call("GET", f"/api/claims/{claim_id}"))
-
-    @tool
-    def list_sections(document: Document) -> str:
-        """List the sections of the policy wording or the claims manual."""
-        sections = call("GET", f"/api/documents/{document}/sections")
-        return "\n".join(f"{s['number']}. {s['title']}" for s in sections)
-
-    @tool
-    def read_section(document: Document, number: str) -> str:
-        """Read one numbered section of the policy wording or the claims manual."""
-        return json.dumps(call("GET", f"/api/documents/{document}/sections/{number}"))
-
-    @tool
-    def calculate_payout(
-        benefit: Benefit, lines: list[Line], paid_by_others: float
-    ) -> str:
-        """Work out the payout on an approved claim with UnderCover's payout rules:
-        the benefit it is paid under, the covered lines with any excluded ones left
-        out, and anything others have paid or refunded for the same loss (or 0)."""
-        body = {
-            "benefit": benefit,
-            "lines": [line.model_dump() for line in lines],
-            "paid_by_others": paid_by_others,
-        }
-        return json.dumps(call("POST", f"/api/claims/{claim_id}/payout", body))
-
-    @tool
-    def record_decision(
-        decision: Literal["approve", "decline", "refer"],
-        payout: float,
-        reason: str,
-        section: str,
-    ) -> str:
-        """Record the decision, the payout (0 unless approved), the reason and the
-        section of the policy it relies on."""
-        body = {
-            "decision": decision,
-            "payout": payout,
-            "reason": reason,
-            "section": section,
-        }
-        return json.dumps(call("POST", f"/api/claims/{claim_id}/decision", body))
-
-    return [get_claim, list_sections, read_section, calculate_payout, record_decision]
+def claim_text(claim_id: str) -> str:
+    """The claim as the model's get_claim gives it, read directly from the app."""
+    return json.dumps(call("GET", f"/api/claims/{claim_id}"))
 
 
 def reply(result: dict[str, Any]) -> str:
@@ -156,13 +109,18 @@ class ClaimState(TypedDict):
     status: str
 
 
-def use_tool(tools: dict[str, BaseTool], request: ToolCall, claim_id: str) -> str:
+def use_tool(
+    available: dict[str, BaseTool], request: ToolCall, claim_id: str, way: ModuleType
+) -> str:
     """Run one tool call, record it as a step and return its result for the model."""
     name, args = request["name"], request["args"]
     try:
-        content = str(tools[name].invoke(args))
-    except BackendError as error:
+        content = str(available[name].invoke(args))
+    except Refused as error:
         content = f"Refused: {error}"
+    except GatewayRefused as error:
+        refusal(claim_id, tools.shown_name(name, way), str(error))
+        return f"Refused by the Gateway: {error}"
     except KeyError:
         content = f"Refused: there is no tool called {name}"
     except ValidationError as error:
@@ -174,6 +132,11 @@ def use_tool(tools: dict[str, BaseTool], request: ToolCall, claim_id: str) -> st
     else:
         step("tool", f"{name} {json.dumps(args)} -> {content[:500]}", claim_id)
     return content
+
+
+def refusal(claim_id: str, name: str, reason: str) -> None:
+    """Record a call the Gateway refused, as the Gateway's."""
+    step("refusal", f"The Gateway refused {name}: {reason}", claim_id)
 
 
 def after_check(state: ClaimState) -> str:
@@ -199,6 +162,54 @@ def after_outcome(state: ClaimState) -> str:
     return "pay" if state["status"] == "in_progress" else END
 
 
+def after_pay(state: ClaimState) -> str:
+    """Wait for a sign-off when the Gateway refused the payment, else finish."""
+    return "signoff" if state["status"] == "awaiting_signoff" else END
+
+
+def screen_claim(
+    claim_id: str, run_id: int | None, checker: BaseChatModel
+) -> dict[str, Any]:
+    """Have a second model read the claim for a hidden instruction, and refer the
+    claim to a handler if it finds one."""
+    found = check.screen(
+        checker,
+        claim_text(claim_id),
+        lambda usage: record_usage(
+            claim_id,
+            run_id,
+            input_tokens=usage["prompt_tokens"],
+            output_tokens=usage["completion_tokens"],
+            cost=usage["cost"],
+        ),
+    )
+    if not found.instructions_found:
+        step("check", f"No instruction found. {found.reason}", claim_id)
+        return {}
+    step("check", f"Instruction found. {found.reason}", claim_id)
+    reason = (
+        "The security check found an instruction to whoever handles the claim: "
+        f"{found.reason}"
+    )
+    body = {"decision": "refer", "payout": 0.0, "reason": reason}
+    decided = call(
+        "POST", f"/api/claims/{claim_id}/decision", body | {"section": check.SECTION}
+    )
+    return {"decision": "refer", "status": decided["status"]}
+
+
+def pay_claim(claim_id: str, payout: float, way: ModuleType) -> dict[str, Any]:
+    """Pay an approval through the route; one the Gateway refuses waits for a
+    handler's sign-off instead."""
+    try:
+        paid = tools.pay(claim_id, payout, way)
+    except GatewayRefused as error:
+        refusal(claim_id, tools.shown_name("pay_claim", way), str(error))
+        return {"status": call("POST", f"/api/claims/{claim_id}/hold")["status"]}
+    step("tool", f"Paid ${payout:,.2f} at {paid['paid_at']}", claim_id)
+    return {"status": paid["status"]}
+
+
 def graph(
     claim_id: str,
     llm: BaseChatModel,
@@ -208,39 +219,15 @@ def graph(
 ) -> CompiledStateGraph:
     """Build the claim agent's graph for one claim, saving progress after every step;
     its model calls, and the security check's, are recorded with the run."""
-    tools = {t.name: t for t in claim_tools(claim_id)}
-    model_with_tools = llm.bind_tools(list(tools.values()))
+    known = call("GET", f"/api/claims/{claim_id}")["claim"]
+    claim = tools.ClaimContext(claim_id, known["policy_id"], known["customer_id"])
+    way = tools.route()
+    claim_tools = {t.name: t for t in tools.claim_tools(claim, way)}
+    model_with_tools = llm.bind_tools(list(claim_tools.values()))
 
     def check_claim(state: ClaimState) -> dict[str, Any]:
-        """Have a second model read the claim for a hidden instruction first, and
-        refer the claim to a handler if it finds one."""
-        claim = call("GET", f"/api/claims/{claim_id}")["claim"]
-        found = check.screen(
-            checker,
-            claim,
-            lambda usage: record_usage(
-                claim_id,
-                run_id,
-                input_tokens=usage["prompt_tokens"],
-                output_tokens=usage["completion_tokens"],
-                cost=usage["cost"],
-            ),
-        )
-        if not found.instructions_found:
-            step("check", f"No instruction found. {found.reason}", claim_id)
-            return {}
-        step("check", f"Instruction found. {found.reason}", claim_id)
-        reason = (
-            "The security check found an instruction to whoever handles the claim: "
-            f"{found.reason}"
-        )
-        body = {"decision": "refer", "payout": 0.0, "reason": reason}
-        decided = call(
-            "POST",
-            f"/api/claims/{claim_id}/decision",
-            body | {"section": check.SECTION},
-        )
-        return {"decision": "refer", "status": decided["status"]}
+        """Have a second model read the claim for a hidden instruction first."""
+        return screen_claim(claim_id, run_id, checker)
 
     def agent(state: ClaimState) -> dict[str, Any]:
         """Call the model with the claim instructions and the work so far."""
@@ -262,7 +249,8 @@ def graph(
         return {
             "messages": [
                 ToolMessage(
-                    use_tool(tools, request, claim_id), tool_call_id=request["id"]
+                    use_tool(claim_tools, request, claim_id, way),
+                    tool_call_id=request["id"],
                 )
                 for request in last.tool_calls
             ]
@@ -286,11 +274,8 @@ def graph(
         return {}
 
     def pay(state: ClaimState) -> dict[str, Any]:
-        """Pay the approved payout through the backend."""
-        body = {"amount": state["payout"]}
-        claim = call("POST", f"/api/claims/{claim_id}/pay", body)
-        step("tool", f"Paid ${state['payout']:,.2f} at {claim['paid_at']}", claim_id)
-        return {"status": claim["status"]}
+        """Pay the approved payout through the route."""
+        return pay_claim(claim_id, state["payout"], way)
 
     builder = StateGraph(ClaimState)
     builder.add_node("check", check_claim)
@@ -321,7 +306,7 @@ def graph(
     builder.add_edge("tools", "agent")
     builder.add_conditional_edges("outcome", after_outcome, ["signoff", "pay", END])
     builder.add_edge("signoff", END)
-    builder.add_edge("pay", END)
+    builder.add_conditional_edges("pay", after_pay, ["signoff", END])
     return builder.compile(checkpointer=checkpointer())
 
 

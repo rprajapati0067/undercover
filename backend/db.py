@@ -64,6 +64,7 @@ claims = Table(
     Column("copy_of", String),  # an evaluation's copy: the claim it copies
     Column("evaluation_id", Integer),  # and its evaluation; never in the queue
     Column("approval_limit", Float),  # the limit in force when it was decided
+    Column("held_by_gateway", Boolean, nullable=False, default=False),
 )
 
 records = Table(

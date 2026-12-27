@@ -60,7 +60,7 @@ def test_works_a_claim_and_pays_it(agent_backend, stub):
     start(agent_backend)
     llm = stub(
         ask("get_claim"),
-        ask("list_sections", document="wording"),
+        ask("search_documents", query="trip delay"),
         ask("read_section", document="wording", number="3"),
         ask("read_section", document="manual", number="10"),
         approve(420.0),

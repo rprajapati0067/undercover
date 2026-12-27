@@ -2,7 +2,14 @@
 
 The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) are built. The swarm (`docs/PLAN_SWARM.md`) is built: a dispatcher works the queue with up to 25 claim agents at once, started from the dashboard, and evaluations score the agent on copies of labelled claims on a scoreboard. Phases 1 to 5 are done. Phase 6's live runs were done at 3 and 5 claim agents at once. The N=25 runs are on hold because OpenRouter limits this account to 20 requests a minute. The Langfuse tag check waits for a new dispatch, because the fix that gives each claim its own trace came after the last one.
 
-## In progress: security before AWS (`docs/PLAN_SECURE.md`)
+## In progress: the context layer, memory and the Gateway (`docs/PLAN_CONTEXT.md`)
+
+- Phase 1 is built: the model's tools are in `agent/tools.py` and take one of two routes. With `UNDERCOVER_GATEWAY_URL` set, they and the payment go through the AgentCore Gateway as MCP tools (`agent/gateway.py`, signed for AWS with the AWS CLI's credentials); otherwise straight to the app with the key (`agent/direct.py`). `agent/mcp_call.py` makes each MCP call on an event loop of its own. The tools fill in the claim, its policy and its customer, so `get_claim`, `get_policy`, `get_claim_history` and `calculate_payout` take no id from the model. A call the Gateway refuses is recorded as a `refusal` step; a payment it refuses holds the claim for a handler's sign-off (`POST /api/claims/{id}/hold`). The security check reads the same text as `get_claim`. The agent's client reads `UNDERCOVER_API` for the app's address. `list_sections` is no longer one of the model's tools.
+
+## Built before: security before AWS (`docs/PLAN_SECURE.md`)
+
+SECURE's live checks are folded into the live runs at the end of `docs/PLAN_CONTEXT.md`.
+
 
 - Phase 1 is built: the agent sends `UNDERCOVER_API_KEY` from `.env` in an `X-API-Key` header on every call to the backend (`agent/backend_api.py`). The backend (`backend/auth.py`) refuses the agent's routes without it (401), takes the key or a handler's sign-in on the shared reads (a claim, the settings, the configurations), and needs a signed-in handler everywhere else, so the key never stands in for one. Only `/api/health` is open. The agent's service won't start without the key. A test checks every route's guard.
 - Phase 2 is built: a security check (`agent/check.py`), the claim graph's first node, has GPT-6 Luna at no reasoning (or the model in `MODEL_NAME`) read what the customer wrote, with the lab's instructions and Structured Outputs. A claim it flags is referred with its reason and payout 0, and the claim agent's model never sees it. Its finding is the claim's first step ("Security check"), its calls count in the claim's cost, and an answer it can't read is tried 3 times before the claim fails. Seeding adds CLM-1901 from `data/security/` to the queue (26 claims); an evaluation's set is now the claims our handlers decided, so CLM-1901 is in neither.

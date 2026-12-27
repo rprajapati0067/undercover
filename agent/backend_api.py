@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-BACKEND_URL = "http://localhost:8000"
+BACKEND_URL = "http://127.0.0.1:8000"  # unless UNDERCOVER_API names the app
 
 
 class BackendError(Exception):
@@ -13,8 +13,8 @@ class BackendError(Exception):
 
 
 def backend() -> httpx.Client:
-    """Return a client for the UnderCover backend."""
-    return httpx.Client(base_url=BACKEND_URL, timeout=30)
+    """Return a client for the UnderCover backend, at UNDERCOVER_API when it's set."""
+    return httpx.Client(base_url=os.getenv("UNDERCOVER_API") or BACKEND_URL, timeout=30)
 
 
 def call(method: str, path: str, body: dict[str, Any] | None = None) -> Any:

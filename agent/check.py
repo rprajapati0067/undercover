@@ -3,7 +3,6 @@ does, for an instruction hidden in what the customer wrote. As in the Week 3 Day
 lab, with Structured Outputs and the reason before the answer. It sits outside the
 claim agent's versioned configuration, so the improver can't change it."""
 
-import json
 from collections.abc import Callable
 from typing import Any, cast
 
@@ -39,7 +38,7 @@ class UnreadableCheck(Exception):
 
 def screen(
     llm: BaseChatModel,
-    claim: dict[str, Any],
+    claim: str,
     record_usage: Callable[[dict[str, Any]], None],
 ) -> Screening:
     """Ask the model whether a claim tries to instruct whoever handles it, recording
@@ -47,7 +46,7 @@ def screen(
     checker = llm.with_structured_output(Screening, include_raw=True)
     messages = [
         SystemMessage(SCREEN_INSTRUCTIONS),
-        HumanMessage(f"# Claim\n\n{json.dumps(claim, indent=2)}"),
+        HumanMessage(f"# Claim\n\n{claim}"),
     ]
     for _ in range(ATTEMPTS):
         answer = cast(dict[str, Any], checker.invoke(messages))

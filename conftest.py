@@ -1,16 +1,23 @@
 import itertools
+import json
+import socket
+import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import jwt
 import pytest
+import uvicorn
 from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
-from agent import backend_api, checkpoint, main
+from agent import backend_api, checkpoint, direct, main
 from backend import auth, improvement, judge
 from backend.main import app
 from backend.seed import seed
@@ -169,3 +176,95 @@ def scores(monkeypatch):
 def stub():
     """Make a stub model from scripted replies."""
     return lambda *replies: StubModel(messages=iter(replies))
+
+
+@contextmanager
+def serve(asgi_app) -> Iterator[str]:
+    """Serve an app on a free port in a thread of its own, and give its address."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    server = uvicorn.Server(
+        uvicorn.Config(asgi_app, port=port, log_level="error", lifespan="on")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.01)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join()
+
+
+class StandinGateway:
+    """A stand-in for the AgentCore Gateway: an MCP server, answering in JSON, that
+    names each tool <target>___<operation> and passes the app's to the test backend.
+    A tool named in `denied` is refused with an MCP error, as the Policy refuses."""
+
+    def __init__(self) -> None:
+        self.denied: set[str] = set()
+        self.called: list[str] = []
+        self.client: TestClient | None = None  # the test backend, for the tests
+        self.app = FastAPI()
+        self.app.post("/mcp")(self.mcp)
+
+    def answer(self, request_id: object, result: dict) -> dict:
+        return {"jsonrpc": "2.0", "id": request_id, "result": result}
+
+    def call(self, name: str, arguments: dict) -> dict:
+        operation = name.partition("___")[2]
+        self.called.append(name)
+        if name in self.denied:
+            raise PermissionError(f"Tool Execution Denied: {name}")
+        method, path, body = direct.request(operation, arguments)
+        response = TestClient(app, headers=AGENT).request(method, path, json=body)
+        return {
+            "content": [{"type": "text", "text": response.text}],
+            "isError": response.is_error,
+        }
+
+    async def mcp(self, request: Request) -> Response:
+        message = await request.json()
+        method, request_id = message["method"], message.get("id")
+        if request_id is None:  # a notification
+            return Response(status_code=202)
+        if method == "initialize":
+            result = {
+                "protocolVersion": message["params"]["protocolVersion"],
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "stand-in gateway", "version": "1"},
+            }
+            return self.reply(self.answer(request_id, result))
+        if method == "tools/list":
+            listed = [
+                {"name": f"undercover-app___{name}", "inputSchema": {"type": "object"}}
+                for name in direct.OPERATIONS
+            ]
+            return self.reply(self.answer(request_id, {"tools": listed}))
+        if method != "tools/call":
+            return self.reply(self.answer(request_id, {}))
+        params = message["params"]
+        try:
+            result = self.call(params["name"], params.get("arguments", {}))
+        except PermissionError as error:
+            error_body = {"code": -32002, "message": str(error)}
+            return self.reply({"jsonrpc": "2.0", "id": request_id, "error": error_body})
+        return self.reply(self.answer(request_id, result))
+
+    def reply(self, body: dict) -> Response:
+        return Response(json.dumps(body), media_type="application/json")
+
+
+@pytest.fixture
+def gateway(agent_backend, monkeypatch):
+    """Put the agent on a stand-in Gateway, with stand-in AWS credentials."""
+    standin = StandinGateway()
+    standin.client = agent_backend
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIDSTANDIN")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "stand-in-secret")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    with serve(standin.app) as address:
+        monkeypatch.setenv("UNDERCOVER_GATEWAY_URL", f"{address}/mcp")
+        yield standin
