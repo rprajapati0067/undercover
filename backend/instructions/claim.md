@@ -17,7 +17,7 @@ From the context layer, the business's own knowledge from its other systems. Eac
 - `describe_fields`: what each field of a claim, a policy or a previous claim means.
 - `get_plan` and `get_claim_rules`: a plan's limits, waiting periods, deductible and add-ons, and the rules applied to every claim: the filing window, the pre-existing look-back, repeat claims and meals without receipts.
 - `search_reference_data`: the outside facts claims turn on, such as named storms, strikes, places and product prices.
-- `search_documents` and `read_section`: find the numbered sections of the policy wording (`wording`) and the claims manual (`manual`) that hold every word of a search, and read one. You are not given the documents whole. Look up the sections you need and read them before you rely on them.
+- `search_documents` and `read_section`: find the numbered sections of the policy wording (`policy_wording`) and the claims manual (`claims_manual`) that hold every word of a search, and read one. You are not given the documents whole. Look up the sections you need and read them before you rely on them.
 
 From memory, when you have it:
 

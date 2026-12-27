@@ -23,7 +23,7 @@ Where the brief's notes and our build don't line up, I follow the brief's intent
 - **`backend/database.py`, `backend/models.py`, `backend/agent_api.py`.** Ours are `backend/seed.py` and `backend/db.py`, `Decision` in `backend/claims.py`, and `AGENT_OPERATIONS` in `backend/main.py`.
 - **"The claim agent's instructions still end with the contents of both documents."** Ours never did: our agent isn't given the documents whole and looks up the sections it needs. I keep that. The documents table holds each document's text and version, and the manual's version goes on each decision.
 - **`list_sections` goes.** The brief moves searching and reading the documents into the context layer and lists its tools exactly, without a list of sections. So the app's `list_sections` goes too, as nothing would call it. The agent finds sections with `search_documents`, and reads the ones its instructions name by number.
-- **`read_section`'s inputs stay ours:** `document` is `wording` or `manual`, and `number` is text, as the brief says ("with the same inputs"). The notebook's cell 58 calls it with `document="claims_manual", number=14`; with our build that cell would need `document="manual", number="14"`.
+- **`read_section`'s inputs match the course's build:** `document` is `policy_wording` or `claims_manual`, and `number` is an integer, so the notebook's cell 58 (`document="claims_manual", number=14`) works as it is. The plan first kept the earlier inputs (`wording` or `manual`, the number as text), as the brief says ("with the same inputs"); on 28 December you chose to match the notebook instead.
 - **`UNDERCOVER_API`.** The notebook runs the agent on the laptop against the app on Lambda by setting `UNDERCOVER_API`. Ours ignores it, so `call()` learns to read it as each request is sent, with `http://127.0.0.1:8000` when it isn't set. Without this, Part 5 of the notebook would talk to the laptop's backend.
 - **"The kind of run decides" whether there's a memory tool.** Our claim agent learns its run's kind from the claim: an evaluation's copy has an `evaluation_id`. It decides when the claim's graph is built, as the brief asks.
 
@@ -210,7 +210,7 @@ After one `npm run seed`, with `npm run dev` on the default model, on the direct
 
 - **The dispatch at N=25.** The brief asks for 25 claim agents at once, but OpenRouter limits this account to 20 requests a minute (`docs/PROCESS.md`). I'd run it at 5, as before.
 - **SECURE's live checks are still open:** CLM-1001 from the command line, the dispatch, the tiny evaluation, and Marcus then Dana on a held payout. They need a fresh queue too. I'd fold them into this plan's live runs, after its one reseed, rather than run them first and reseed twice. The dispatch above refers CLM-1901, and a held payout from it serves the sign-off check.
-- **`read_section`'s inputs.** I follow the brief: `wording` or `manual`, and the number as text. The notebook's cell 58 then needs `document="manual", number="14"`.
+- **`read_section`'s inputs.** Decided on 28 December: `policy_wording` or `claims_manual`, and the number as an integer, as the notebook calls it.
 
 ## Risks to raise
 

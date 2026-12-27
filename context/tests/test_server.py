@@ -77,8 +77,8 @@ def test_search_reference_data_needs_every_word_whatever_its_case():
 def test_search_documents_names_each_sections_file():
     found = server.search_documents("unattended")["sections"]
     assert [(s["document"], s["number"]) for s in found] == [
-        ("wording", "5"),
-        ("manual", "7"),
+        ("policy_wording", 5),
+        ("claims_manual", 7),
     ]
     named(found[0], "policy_wording.md")
     named(found[1], "claims_manual.md")
@@ -89,20 +89,20 @@ def test_search_documents_names_each_sections_file():
 
 
 def test_read_section():
-    found = server.read_section("manual", "14")
+    found = server.read_section("claims_manual", 14)
     assert found["title"] == "Records"
     assert found["text"].startswith("Every decision record holds")
     assert "## " not in found["text"]
     named(found, "claims_manual.md")
-    with pytest.raises(ValueError, match="No section 99 in the manual"):
-        server.read_section("manual", "99")
+    with pytest.raises(ValueError, match="No section 99 in the claims_manual"):
+        server.read_section("claims_manual", 99)
 
 
 def test_front_matter_is_never_part_of_a_section():
-    first = server.SECTIONS["wording"]["1"]["text"]
+    first = server.SECTIONS["policy_wording"][1]["text"]
     assert "reviewed:" not in first
-    assert server.MATTER["manual"][0]["version"] == "2026.2"
-    assert len(server.SECTIONS["manual"]) == 14
+    assert server.MATTER["claims_manual"][0]["version"] == "2026.2"
+    assert len(server.SECTIONS["claims_manual"]) == 14
 
 
 def test_every_tool_is_read_only_with_one_line_and_no_optional_inputs():

@@ -16,7 +16,7 @@ from backend.payout import Benefit, Line
 
 APP = "undercover-app"
 CONTEXT = "undercover-context"
-Document = Literal["wording", "manual"]
+Document = Literal["policy_wording", "claims_manual"]
 Record = Literal["claim", "policy", "previous_claim"]
 Plan = Literal["economy", "premium", "first"]
 TARGETS = {
@@ -151,7 +151,7 @@ def context_tools(use: Use) -> list[BaseTool]:
         return use("search_documents", query=query)
 
     @tool
-    def read_section(document: Document, number: str) -> str:
+    def read_section(document: Document, number: int) -> str:
         """Read one numbered section of the policy wording or the claims manual."""
         return use("read_section", document=document, number=number)
 
@@ -188,7 +188,7 @@ def claim_tools(
     return [*found, search_memory]
 
 
-DOCUMENT_NAMES = {"wording": "Policy wording", "manual": "Claims manual"}
+DOCUMENT_NAMES = {"policy_wording": "Policy wording", "claims_manual": "Claims manual"}
 
 
 def term(args: dict[str, Any], answer: dict[str, Any]) -> str:

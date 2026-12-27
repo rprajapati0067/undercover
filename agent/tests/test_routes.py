@@ -72,7 +72,7 @@ def test_a_claim_worked_through_the_gateway_is_paid_through_it(gateway, stub):
     start(gateway_client)
     llm = stub(
         ask("get_claim"),
-        ask("read_section", document="manual", number="99"),
+        ask("read_section", document="claims_manual", number=99),
         *approval(180.0),
         AIMessage(content="Approved $180.00."),
     )
@@ -163,7 +163,7 @@ CONTEXT_CALLS = {
     "get_claim_rules": {},
     "search_reference_data": {"query": "Lisbon strike"},
     "search_documents": {"query": "unattended"},
-    "read_section": {"document": "manual", "number": "14"},
+    "read_section": {"document": "claims_manual", "number": 14},
 }
 
 
@@ -179,5 +179,5 @@ def test_the_context_layers_tools_answer_the_same_on_both_routes(gateway):
 def test_a_context_refusal_reaches_the_model_on_both_routes(gateway):
     for way in (direct, tools.gateway):
         refused = by_name(way)["read_section"]
-        with pytest.raises(Refused, match="No section 99 in the manual"):
-            refused.invoke({"document": "manual", "number": "99"})
+        with pytest.raises(Refused, match="No section 99 in the claims_manual"):
+            refused.invoke({"document": "claims_manual", "number": 99})

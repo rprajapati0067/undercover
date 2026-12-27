@@ -12,12 +12,12 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
 FOLDER = Path(__file__).parent
-DOCUMENTS = {"wording": "policy_wording.md", "manual": "claims_manual.md"}
+DOCUMENTS = {"policy_wording": "policy_wording.md", "claims_manual": "claims_manual.md"}
 HEADING = re.compile(r"^## (\d+)\. (.+)$", re.MULTILINE)
 MATCHES = 10  # sections a search returns at most
 EXCERPT = 300  # characters around the first match
 PORT = 8006
-Document = Literal["wording", "manual"]
+Document = Literal["policy_wording", "claims_manual"]
 Record = Literal["claim", "policy", "previous_claim"]
 Plan = Literal["economy", "premium", "first"]
 
@@ -33,12 +33,12 @@ def front_matter(text: str) -> tuple[dict[str, Any], str]:
     return yaml.safe_load(matter), body
 
 
-def split(body: str) -> dict[str, dict[str, str]]:
+def split(body: str) -> dict[int, dict[str, str]]:
     """A document's sections by number, each with its title and text."""
     headings = list(HEADING.finditer(body))
     ends = [h.start() for h in headings[1:]] + [len(body)]
     return {
-        h[1]: {"title": h[2], "text": body[h.end() : end].strip()}
+        int(h[1]): {"title": h[2], "text": body[h.end() : end].strip()}
         for h, end in zip(headings, ends, strict=True)
     }
 
@@ -146,7 +146,7 @@ def search_documents(query: str) -> dict[str, Any]:
     return {"query": query, "sections": found[:MATCHES]}
 
 
-def read_section(document: Document, number: str) -> dict[str, Any]:
+def read_section(document: Document, number: int) -> dict[str, Any]:
     """Read one numbered section of the policy wording or the claims manual."""
     if number not in SECTIONS[document]:
         raise ValueError(f"No section {number} in the {document}")

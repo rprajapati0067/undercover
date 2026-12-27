@@ -61,8 +61,8 @@ def test_works_a_claim_and_pays_it(agent_backend, stub):
     llm = stub(
         ask("get_claim"),
         ask("search_documents", query="trip delay"),
-        ask("read_section", document="wording", number="3"),
-        ask("read_section", document="manual", number="10"),
+        ask("read_section", document="policy_wording", number=3),
+        ask("read_section", document="claims_manual", number=10),
         *approval(420.0),
         AIMessage(content="Approved $420.00."),
     )
@@ -79,8 +79,8 @@ def test_records_steps_sections_and_refusals(agent_backend, stub):
     start(agent_backend)
     llm = stub(
         ask("get_claim"),
-        ask("read_section", document="wording", number="3"),
-        ask("read_section", document="manual", number="99"),
+        ask("read_section", document="policy_wording", number=3),
+        ask("read_section", document="claims_manual", number=99),
         ask("pay_claim", amount=420.0),
         AIMessage(content="Done."),
     )
@@ -103,7 +103,7 @@ def test_records_steps_sections_and_refusals(agent_backend, stub):
         ],
     }
     assert "-> Refused: " in recorded[2]["text"]
-    assert "No section 99 in the manual" in recorded[2]["text"]
+    assert "No section 99 in the claims_manual" in recorded[2]["text"]
     assert "Refused: there is no tool called pay_claim" in recorded[3]["text"]
     tool_replies = [m for m in state().values["messages"] if m.type == "tool"]
     assert tool_replies[2].text.startswith("Refused")
@@ -194,7 +194,7 @@ def test_a_stopped_claim_carries_on_from_its_last_step(agent_backend, stub):
     run_id = new_run(agent_backend)
     llm = stub(
         ask("get_claim"),
-        ask("read_section", document="wording", number="3"),
+        ask("read_section", document="policy_wording", number=3),
         KeyboardInterrupt(),
         *approval(420.0),
         "Approved $420.00.",
