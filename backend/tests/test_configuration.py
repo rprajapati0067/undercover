@@ -2,7 +2,7 @@ from sqlalchemy import insert, update
 
 from backend.db import configurations, current, engine
 from backend.diff import diff
-from conftest import DANA, KEY_ONLY, MARCUS, create_run
+from conftest import DANA, KEY_ONLY, MARCUS, create_run, record_decision
 
 
 def add_version(
@@ -28,9 +28,8 @@ def decide(client, claim_id, run_id, payout):
     client.post(
         f"/api/claims/{claim_id}/start", json={"run_id": run_id, "thread_id": "t"}
     )
-    return client.post(
-        f"/api/claims/{claim_id}/decision",
-        json={"decision": "approve", "payout": payout, "reason": "Ok.", "section": "3"},
+    return record_decision(
+        client, claim_id, "approve", payout, reason="Ok.", section="3"
     ).json()
 
 

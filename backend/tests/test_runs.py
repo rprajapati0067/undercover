@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from backend.db import documents, engine, records
 from backend.seed import DATA
-from conftest import RUN
+from conftest import RUN, record_decision
 
 
 def start(client, claim_id, run_id):
@@ -17,10 +17,7 @@ def finish(client, run_id):
 
 
 def decline(client, claim_id):
-    client.post(
-        f"/api/claims/{claim_id}/decision",
-        json={"decision": "decline", "payout": 0, "reason": "-", "section": "-"},
-    )
+    record_decision(client, claim_id, "decline", 0, reason="-", section="-")
 
 
 def test_seeding_reads_the_plans_and_documents_from_the_context_layer(client):
@@ -105,8 +102,7 @@ def test_a_stopped_run_takes_no_claims(client, new_run):
 
 
 def decide(client, claim_id, decision, payout=0):
-    body = {"decision": decision, "payout": payout, "reason": "-", "section": "-"}
-    client.post(f"/api/claims/{claim_id}/decision", json=body)
+    record_decision(client, claim_id, decision, payout, reason="-", section="-")
 
 
 def spend(client, claim_id, run_id, cost, seconds):

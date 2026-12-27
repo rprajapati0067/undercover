@@ -4,7 +4,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from backend import auth
-from conftest import DANA, EMAILS, KEY_ONLY, MARCUS, token
+from conftest import DANA, EMAILS, KEY_ONLY, MARCUS, record_decision, token
 
 OTHER_KEY = ec.generate_private_key(ec.SECP256R1())
 HANDLER_ACTIONS = [
@@ -52,10 +52,7 @@ def test_marcus_cant_sign_off_over_the_limit(client, new_run):
     client.post(
         "/api/claims/CLM-1001/start", json={"run_id": new_run(), "thread_id": "t"}
     )
-    client.post(
-        "/api/claims/CLM-1001/decision",
-        json={"decision": "approve", "payout": 1500, "reason": "Ok.", "section": "3"},
-    )
+    record_decision(client, "CLM-1001", "approve", 1500, reason="Ok.", section="3")
     response = client.post("/api/claims/CLM-1001/signoff", headers=MARCUS)
     assert response.status_code == 403
     assert "Marcus Oyelaran can't" in response.json()["detail"]

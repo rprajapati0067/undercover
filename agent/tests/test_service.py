@@ -3,24 +3,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agent import backend_api, dispatcher, main, service
-from conftest import DANA, ask, create_run
-
-
-def approve(payout):
-    return ask(
-        "record_decision",
-        decision="approve",
-        payout=payout,
-        reason="Covered.",
-        section="6. Emergency Medical",
-    )
+from conftest import DANA, approval, create_run
 
 
 def held(client, claim_id, stub):
     run_id = create_run(client)
     body = {"run_id": run_id, "thread_id": f"{claim_id}-t"}
     client.post(f"/api/claims/{claim_id}/start", json=body)
-    main.run(claim_id, f"{claim_id}-t", None, stub(approve(1500.0), "Approved."))
+    main.run(claim_id, f"{claim_id}-t", None, stub(*approval(1500.0), "Approved."))
     client.post(f"/api/claims/{claim_id}/signoff", headers=DANA)
 
 

@@ -42,6 +42,8 @@ MODEL_ATTEMPTS = 3
 CLAIM_MODEL_CALLS = 30
 RECURSION_LIMIT = 100
 PASSED_ON = (ModelRateLimitError, ModelTimeoutError)  # the dispatcher retries these
+AGENT_NAME = "UnderCover Agent"
+CHECK = "Security check"  # the maker of the check's referrals, outside the versions
 DOCUMENT_NAMES = {"wording": "Policy wording", "manual": "Claims manual"}
 
 
@@ -191,7 +193,7 @@ def screen_claim(
         "The security check found an instruction to whoever handles the claim: "
         f"{found.reason}"
     )
-    body = {"decision": "refer", "payout": 0.0, "reason": reason}
+    body = {"decision": "refer", "payout": 0.0, "reason": reason, "decided_by": CHECK}
     decided = call(
         "POST", f"/api/claims/{claim_id}/decision", body | {"section": check.SECTION}
     )
@@ -214,13 +216,20 @@ def graph(
     claim_id: str,
     llm: BaseChatModel,
     run_id: int | None,
-    instructions: str,
+    config: dict[str, Any],
     checker: BaseChatModel,
 ) -> CompiledStateGraph:
-    """Build the claim agent's graph for one claim, saving progress after every step;
-    its model calls, and the security check's, are recorded with the run."""
+    """Build the claim agent's graph for one claim from a version of its configuration,
+    saving progress after every step; its model calls, and the security check's, are
+    recorded with the run."""
     known = call("GET", f"/api/claims/{claim_id}")["claim"]
-    claim = tools.ClaimContext(claim_id, known["policy_id"], known["customer_id"])
+    claim = tools.ClaimContext(
+        claim_id,
+        known["policy_id"],
+        known["customer_id"],
+        decided_by=f"{AGENT_NAME}, version {config['version']}",
+    )
+    instructions = config["instructions"]
     way = tools.route()
     claim_tools = {t.name: t for t in tools.claim_tools(claim, way)}
     model_with_tools = llm.bind_tools(list(claim_tools.values()))
@@ -316,7 +325,7 @@ def build(
     """The claim agent's graph for a claim, from the version it's worked with."""
     config = configuration(claim_id)
     llm = llm or model(config)
-    return graph(claim_id, llm, run_id, config["instructions"], check_model())
+    return graph(claim_id, llm, run_id, config, check_model())
 
 
 def work(

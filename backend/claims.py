@@ -13,6 +13,7 @@ from backend.configuration import approval_limit
 from backend.db import (
     Db,
     claims,
+    documents,
     now,
     record,
     records,
@@ -36,6 +37,7 @@ class Decision(BaseModel):
     payout: float
     reason: str
     section: str
+    decided_by: str
 
 
 class Payment(BaseModel):
@@ -106,8 +108,15 @@ def summary(row: RowMapping) -> dict[str, Any]:
             "error",
             "copy_of",
             "evaluation_id",
+            "decided_by",
+            "decided_at",
+            "manual_version",
         )
-    } | {"paid": bool(row["paid"]), "held_by_gateway": bool(row["held_by_gateway"])}
+    } | {
+        "paid": bool(row["paid"]),
+        "held_by_gateway": bool(row["held_by_gateway"]),
+        "calculation": json.loads(row["calculation"]) if row["calculation"] else None,
+    }
 
 
 def add(db: Connection, claim_id: str, kind: str, text: str) -> None:
@@ -187,7 +196,10 @@ def get_claim(claim_id: str, db: Db) -> dict[str, Any]:
 def calculate_payout(claim_id: str, body: PayoutRequest, db: Db) -> Payout:
     """Work out the payout on an approved claim with UnderCover's payout rules."""
     claim = json.loads(find(db, claim_id)["data"])
-    return work_out_payout(record(db, "policies", claim["policy_id"]), body)
+    policy = record(db, "policies", claim["policy_id"])
+    result = work_out_payout(policy, body, record(db, "plans", "all"))
+    change(db, claim_id, latest_calculation=json.dumps(result))
+    return result
 
 
 @router.post("/{claim_id}/start", operation_id="start_claim", dependencies=[AgentKey])
@@ -200,7 +212,12 @@ def start_claim(claim_id: str, body: StartClaim, db: Db) -> dict[str, Any]:
         if run.scalar() != "running":
             raise HTTPException(409, f"Run {body.run_id} is not running")
     change(
-        db, claim_id, status="in_progress", run_id=body.run_id, thread_id=body.thread_id
+        db,
+        claim_id,
+        status="in_progress",
+        run_id=body.run_id,
+        thread_id=body.thread_id,
+        latest_calculation=None,  # a new attempt works its payout out again
     )
     return summary(find(db, claim_id))
 
@@ -210,6 +227,7 @@ def start_claim(claim_id: str, body: StartClaim, db: Db) -> dict[str, Any]:
 )
 def record_decision(claim_id: str, body: Decision, db: Db) -> dict[str, Any]:
     """Record the decision on a claim in progress, or return it if already recorded."""
+    check_record(body)  # before the claim, so any claim gets the same answer
     row = find(db, claim_id)
     if row["decision"] is not None:
         if (row["decision"], row["payout"]) == (body.decision, body.payout):
@@ -219,8 +237,7 @@ def record_decision(claim_id: str, body: Decision, db: Db) -> dict[str, Any]:
             f"{claim_id} is already decided: {row['decision']}, decisions are final",
         )
     expect_status(row, "in_progress")
-    if body.decision != "approve" and body.payout != 0:
-        raise HTTPException(422, "Only an approval has a payout")
+    calculation = check_calculation(row, body)
     limit = approval_limit(db)
     if body.decision != "approve":
         status = "decided"
@@ -228,8 +245,59 @@ def record_decision(claim_id: str, body: Decision, db: Db) -> dict[str, Any]:
         status = "awaiting_signoff"
     else:
         status = "in_progress"
-    change(db, claim_id, status=status, approval_limit=limit, **body.model_dump())
+    change(
+        db,
+        claim_id,
+        status=status,
+        approval_limit=limit,
+        calculation=calculation,
+        decided_at=now(),
+        manual_version=manual_version(db),
+        **body.model_dump(),
+    )
     return summary(find(db, claim_id))
+
+
+def incomplete(problem: str) -> HTTPException:
+    """A decision record that falls short of claims manual section 14."""
+    return HTTPException(
+        422, f"Claims manual section 14: the decision record is incomplete: {problem}"
+    )
+
+
+def check_record(body: Decision) -> None:
+    """Refuse a record with a blank reason, section or maker, or the wrong payout."""
+    for field in ("reason", "section", "decided_by"):
+        if not getattr(body, field).strip():
+            raise incomplete(f"{field} is blank")
+    if body.decision == "approve" and body.payout <= 0:
+        raise incomplete("an approval pays more than zero")
+    if body.decision != "approve" and body.payout != 0:
+        raise incomplete(f"a {body.decision} pays nothing")
+
+
+def check_calculation(row: RowMapping, body: Decision) -> str | None:
+    """An approval's calculation: the one on file for this attempt, which its payout
+    must equal."""
+    if body.decision != "approve":
+        return None
+    if row["latest_calculation"] is None:
+        raise incomplete(
+            "an approval needs its payout worked out with calculate_payout"
+        )
+    worked_out = json.loads(row["latest_calculation"])["payout"]
+    if round(body.payout, 2) != round(worked_out, 2):
+        raise incomplete(
+            f"the payout of ${body.payout:,.2f} differs from the calculation's "
+            f"${worked_out:,.2f}"
+        )
+    return row["latest_calculation"]
+
+
+def manual_version(db: Connection) -> str:
+    """The claims manual's version in force (claims manual section 13)."""
+    found = select(documents.c.version).where(documents.c.document == "manual")
+    return db.execute(found).scalar_one()
 
 
 @router.post("/{claim_id}/pay", operation_id="pay_claim", dependencies=[AgentKey])

@@ -168,12 +168,12 @@ Five phases, one for each step of the brief, each committed when its criteria pa
 
 ### Phase 3: a complete decision record
 
-- [ ] `calculate_payout` keeps the latest calculation of the claim's attempt, and starting a claim clears it
-- [ ] Tests for each refusal, each naming section 14: a blank reason, section or maker; an approval paying nothing; a decline or a referral paying something; an approval with no calculation; an approval whose payout differs from its calculation
-- [ ] Tests for a complete approval with its calculation, a decline, a referral by the security check, and the maker and the manual's version on each record
-- [ ] The agent fills in `decided_by`, and the model's `record_decision` tool has no such input
-- [ ] Each suite's helper records a calculation first; the existing tests keep their payouts
-- [ ] `npm run check` passes with `.env` moved aside
+- [x] `calculate_payout` keeps the latest calculation of the claim's attempt, and starting a claim clears it
+- [x] Tests for each refusal, each naming section 14: a blank reason, section or maker; an approval paying nothing; a decline or a referral paying something; an approval with no calculation; an approval whose payout differs from its calculation
+- [x] Tests for a complete approval with its calculation, a decline, a referral by the security check, and the maker and the manual's version on each record
+- [x] The agent fills in `decided_by`, and the model's `record_decision` tool has no such input
+- [x] Each suite's helper records a calculation first; the existing tests keep their payouts
+- [x] `npm run check` passes with `.env` moved aside
 
 ### Phase 4: memory of each customer
 

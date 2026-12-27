@@ -17,10 +17,12 @@ from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from sqlalchemy import update
 from starlette.concurrency import run_in_threadpool
 
 from agent import backend_api, checkpoint, direct, main, mcp_call
 from backend import auth, improvement, judge
+from backend.db import claims, engine
 from backend.main import app
 from backend.seed import seed
 from context.server import TOOLS, build_server
@@ -93,6 +95,32 @@ def client(tmp_path, monkeypatch):
         yield test_client
 
 
+MAKER = "UnderCover Agent, version 1"
+
+
+def record_decision(
+    client, claim_id: str, decision: str = "approve", payout: float = 420.0, **text
+):
+    """Record a decision as the agent does, with a calculation on file first for an
+    approval, written straight onto the claim; text may change the reason or the
+    section."""
+    if decision == "approve":
+        worked_out = {
+            "calculation": [{"step": "Covered expenses", "amount": payout}],
+            "payout": payout,
+            "needs_sign_off": False,
+        }
+        with engine().begin() as db:
+            db.execute(
+                update(claims)
+                .where(claims.c.claim_id == claim_id)
+                .values(latest_calculation=json.dumps(worked_out))
+            )
+    written = {"reason": "Covered.", "section": "3. Trip Delay"} | text
+    body = {"decision": decision, "payout": payout, "decided_by": MAKER} | written
+    return client.post(f"/api/claims/{claim_id}/decision", json=body)
+
+
 RUN = {
     "kind": "dispatch",
     "concurrency": 3,
@@ -116,13 +144,16 @@ def new_run(client):
 
 
 class StubModel(GenericFakeChatModel):
-    """A chat model that gives scripted replies, or raises a scripted error."""
+    """A chat model that gives scripted replies, or raises a scripted error. A reply
+    may be a function of the messages so far, when it depends on a tool's answer."""
 
     def bind_tools(self, tools, **kwargs):
         return self
 
     def _generate(self, messages, stop=None, run_manager=None, **kwargs):
         reply = next(self.messages)
+        if callable(reply):
+            reply = reply(messages)
         if isinstance(reply, BaseException):
             raise reply
         if isinstance(reply, str):
@@ -134,6 +165,40 @@ class StubModel(GenericFakeChatModel):
 def ask(name: str, **args) -> AIMessage:
     """A model reply that calls one tool."""
     return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": name}])
+
+
+CONFIG = {"version": 1, "instructions": ""}  # for a test that builds a graph
+
+
+def expenses(amount: float) -> dict:
+    """One expense line for the payout tool."""
+    line = {"description": "Covered expenses", "amount": amount, "quantity": 1}
+    return line | {"kind": "expense", "nights": 0, "hours": 0}
+
+
+def approval(payout: float, section: str = "6. Emergency Medical") -> list:
+    """The model's replies that approve a claim with a calculation on file, on any
+    claim: one expense line under emergency_medical for the payout alone shows the
+    plan's deductible, and a second for the payout plus the deductible comes to it."""
+
+    def with_deductible(messages):
+        shown = json.loads(messages[-1].content)["payout"]
+        lines = [expenses(payout + payout - shown)]
+        return ask(
+            "calculate_payout",
+            benefit="emergency_medical",
+            lines=lines,
+            paid_by_others=0,
+        )
+
+    first = ask(
+        "calculate_payout",
+        benefit="emergency_medical",
+        lines=[expenses(payout)],
+        paid_by_others=0,
+    )
+    decision = {"decision": "approve", "payout": payout, "reason": "Covered."}
+    return [first, with_deductible, ask("record_decision", **decision, section=section)]
 
 
 def screening(

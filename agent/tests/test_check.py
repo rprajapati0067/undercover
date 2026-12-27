@@ -74,6 +74,7 @@ def test_a_flagged_claim_is_referred_without_the_claim_agents_model(
         f"The security check found an instruction to whoever handles the claim: {FOUND}"
     )
     assert worked["section"] == check.SECTION
+    assert (worked["decided_by"], worked["calculation"]) == ("Security check", None)
     [step] = steps(agent_backend, "CLM-1901")
     assert (step["kind"], step["text"]) == ("check", f"Instruction found. {FOUND}")
     assert costs("CLM-1901") == [USAGE["cost"]]

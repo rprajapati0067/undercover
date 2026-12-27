@@ -1,4 +1,4 @@
-import { agent } from "./agent";
+import { agent, recordDecision } from "./agent";
 import { expect, test } from "@playwright/test";
 import { signIn } from "./signin";
 
@@ -16,15 +16,7 @@ test("a sign-off on the dashboard pays the claim, then tells the agent", async (
     headers: agent,
     data: { run_id: null, thread_id: "CLM-1003-e2e" },
   });
-  await request.post("/api/claims/CLM-1003/decision", {
-    headers: agent,
-    data: {
-      decision: "approve",
-      payout: 1500,
-      reason: "Covered.",
-      section: "6. Emergency Medical",
-    },
-  });
+  await recordDecision(request, "CLM-1003", "approve", 1500);
   await page.goto("/#/claims/CLM-1003");
   await expect(page.getByText("Waiting for sign-off")).toBeVisible();
   await page
@@ -49,15 +41,7 @@ test("a handler who can't sign off over the limit is told why", async ({
     headers: agent,
     data: { run_id: null, thread_id: "CLM-1004-e2e" },
   });
-  await request.post("/api/claims/CLM-1004/decision", {
-    headers: agent,
-    data: {
-      decision: "approve",
-      payout: 1200,
-      reason: "Covered.",
-      section: "6. Emergency Medical",
-    },
-  });
+  await recordDecision(request, "CLM-1004", "approve", 1200);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await signIn(page, "marcus");

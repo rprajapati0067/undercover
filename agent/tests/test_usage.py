@@ -2,7 +2,7 @@ from itertools import count
 
 from agent import main
 from backend.db import engine, usage
-from conftest import DANA, USAGE, ask, create_run
+from conftest import DANA, USAGE, approval, ask, create_run
 
 
 def rows(claim_id="CLM-1001"):
@@ -15,21 +15,11 @@ def new_run(client):
     return create_run(client)
 
 
-def approve(payout):
-    return ask(
-        "record_decision",
-        decision="approve",
-        payout=payout,
-        reason="Covered.",
-        section="3. Trip Delay",
-    )
-
-
 def test_each_model_call_records_its_tokens_and_cost_with_its_run(agent_backend, stub):
     run_id = new_run(agent_backend)
-    main.work_claim("CLM-1001", run_id, stub(ask("get_claim"), approve(420), "Done."))
+    main.work_claim("CLM-1001", run_id, stub(ask("get_claim"), *approval(420), "Done."))
     calls = [row for row in rows() if row["cost"]]
-    assert len(calls) == 4  # the security check's, then the claim agent's three
+    assert len(calls) == 6  # the security check's, then the claim agent's five
     assert {row["run_id"] for row in calls} == {run_id}
     first = calls[0]
     assert (first["input_tokens"], first["output_tokens"], first["cost"]) == (
@@ -58,7 +48,7 @@ def test_work_time_leaves_out_the_wait_for_a_sign_off(agent_backend, stub, monke
     ticks = count()
     monkeypatch.setattr(main, "clock", lambda: next(ticks))
     run_id = new_run(agent_backend)
-    main.work_claim("CLM-1001", run_id, stub(approve(1500), "Approved."))
+    main.work_claim("CLM-1001", run_id, stub(*approval(1500), "Approved."))
     for _ in range(3600):  # an hour passes before the handler signs off
         next(ticks)
     agent_backend.post("/api/claims/CLM-1001/signoff", headers=DANA)

@@ -33,6 +33,7 @@ class ClaimContext:
     claim_id: str
     policy_id: str
     customer_id: str
+    decided_by: str  # who records the decision, which the model never gives
 
 
 def route() -> ModuleType:
@@ -111,6 +112,7 @@ def claim_tools(claim: ClaimContext, way: ModuleType) -> list[BaseTool]:
             payout=payout,
             reason=reason,
             section=section,
+            decided_by=claim.decided_by,
         )
 
     return [

@@ -1,4 +1,4 @@
-import { agent, asDana } from "./agent";
+import { agent, asDana, recordDecision } from "./agent";
 import { expect, test } from "@playwright/test";
 import { signIn } from "./signin";
 
@@ -54,10 +54,7 @@ test("the scoreboard shows an evaluation played out through the API", async ({
       headers: agent,
       data: { run_id, thread_id: `${copyId}-e2e` },
     });
-    await request.post(`/api/claims/${copyId}/decision`, {
-      headers: agent,
-      data: { decision: "refer", payout: 0, reason: "-", section: "-" },
-    });
+    await recordDecision(request, copyId, "refer", 0);
   }
   await request.post(`/api/runs/${String(run_id)}/finish`, { headers: agent });
   await page.goto("/#/scoreboard");

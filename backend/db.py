@@ -65,6 +65,12 @@ claims = Table(
     Column("evaluation_id", Integer),  # and its evaluation; never in the queue
     Column("approval_limit", Float),  # the limit in force when it was decided
     Column("held_by_gateway", Boolean, nullable=False, default=False),
+    # The decision record of claims manual section 14, besides the columns above
+    Column("calculation", Text),  # the calculation an approval's payout came from
+    Column("decided_by", Text),
+    Column("decided_at", String),
+    Column("manual_version", String),
+    Column("latest_calculation", Text),  # calculate_payout's, for this attempt
 )
 
 documents = Table(  # the policy wording and the claims manual, from context/

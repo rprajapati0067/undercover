@@ -6,7 +6,7 @@ from sqlalchemy import select
 from backend import judge
 from backend.db import engine, grades
 from backend.scores import average_grade
-from conftest import create_run, verdict
+from conftest import create_run, record_decision, verdict
 
 CLAIM = {
     "decision": "approve",
@@ -104,10 +104,7 @@ def finish_an_evaluation(client, decide_first=True):
         client.post(
             f"/api/claims/{copies[0]}/start", json={"run_id": run_id, "thread_id": "t"}
         )
-        client.post(
-            f"/api/claims/{copies[0]}/decision",
-            json={"decision": "decline", "payout": 0, "reason": "No.", "section": "9"},
-        )
+        record_decision(client, copies[0], "decline", 0, reason="No.", section="9")
     client.post(f"/api/runs/{run_id}/finish")
     return run_id, copies
 
@@ -139,10 +136,7 @@ def test_the_judges_calls_run_in_parallel(client, monkeypatch):
             f"/api/claims/{copy_id}/start",
             json={"run_id": run_id, "thread_id": copy_id},
         )
-        client.post(
-            f"/api/claims/{copy_id}/decision",
-            json={"decision": "refer", "payout": 0, "reason": "Docs.", "section": "2"},
-        )
+        record_decision(client, copy_id, "refer", 0, reason="Docs.", section="2")
     monkeypatch.setattr(judge, "decide", slow)
     began = time.monotonic()
     client.post(f"/api/runs/{run_id}/finish")

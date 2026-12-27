@@ -1,6 +1,7 @@
 import pytest
 
 from backend.payout import Line, PayoutRequest, work_out_payout
+from backend.seed import plans
 
 POLICY = {
     "plan": "premium",
@@ -19,7 +20,7 @@ def line(amount, kind="item", **extra):
 
 def payout(benefit, lines, paid_by_others=0.0, policy=POLICY):
     request = PayoutRequest(benefit=benefit, lines=lines, paid_by_others=paid_by_others)
-    return work_out_payout(policy, request)
+    return work_out_payout(policy, request, plans())
 
 
 def test_per_item_limit_and_deductible():

@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from backend.db import answers, claims, engine
-from conftest import DANA, MARCUS
+from conftest import DANA, MAKER, MARCUS, record_decision
 
 ROOT = Path(__file__).parent.parent.parent
 
@@ -17,15 +17,7 @@ def start(client, claim_id, run_id):
 
 
 def decide(client, claim_id, decision="approve", payout=420.0):
-    return client.post(
-        f"/api/claims/{claim_id}/decision",
-        json={
-            "decision": decision,
-            "payout": payout,
-            "reason": "Covered.",
-            "section": "3. Trip Delay",
-        },
-    )
+    return record_decision(client, claim_id, decision, payout)
 
 
 def test_seed_puts_every_claim_in_the_queue(client):
@@ -275,3 +267,96 @@ def test_only_an_approved_unpaid_claim_in_progress_is_held(client, new_run):
     decide(client, "CLM-1004", payout=420.0)
     client.post("/api/claims/CLM-1004/pay", json={"amount": 420.0})
     assert client.post("/api/claims/CLM-1004/hold").status_code == 409  # paid
+
+
+SECTION_14 = "Claims manual section 14: the decision record is incomplete"
+
+
+def started(client, new_run, claim_id="CLM-1001"):
+    start(client, claim_id, new_run())
+    return claim_id
+
+
+def body(**changes):
+    record = {"decision": "approve", "payout": 420.0, "reason": "Covered."}
+    return record | {"section": "3. Trip Delay", "decided_by": MAKER} | changes
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"reason": " "}, "reason is blank"),
+        ({"section": ""}, "section is blank"),
+        ({"decided_by": ""}, "decided_by is blank"),
+        ({"payout": 0}, "an approval pays more than zero"),
+        ({"decision": "decline"}, "a decline pays nothing"),
+        ({"decision": "refer", "payout": 5}, "a refer pays nothing"),
+    ],
+)
+def test_a_record_short_of_section_14_is_refused_on_any_claim(client, changes, problem):
+    for claim_id in ("CLM-1001", "CLM-9999"):  # before the claim is read
+        refused = client.post(f"/api/claims/{claim_id}/decision", json=body(**changes))
+        assert refused.status_code == 422
+        assert refused.json()["detail"] == f"{SECTION_14}: {problem}"
+
+
+def test_an_approval_needs_its_calculation(client, new_run):
+    claim_id = started(client, new_run)
+    refused = client.post(f"/api/claims/{claim_id}/decision", json=body())
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        f"{SECTION_14}: an approval needs its payout worked out with calculate_payout"
+    )
+
+
+def calculate(client, claim_id, amount):
+    line = {"description": "Hotel", "amount": amount, "quantity": 1}
+    line |= {"kind": "expense", "nights": 0, "hours": 0}
+    request = {"benefit": "trip_delay", "lines": [line], "paid_by_others": 0}
+    return client.post(f"/api/claims/{claim_id}/payout", json=request).json()
+
+
+def test_an_approval_must_pay_what_its_calculation_came_to(client, new_run):
+    claim_id = started(client, new_run)
+    calculate(client, claim_id, 180.0)
+    refused = client.post(f"/api/claims/{claim_id}/decision", json=body())
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (
+        f"{SECTION_14}: the payout of $420.00 differs from the calculation's $180.00"
+    )
+
+
+def test_a_complete_approval_holds_its_calculation_maker_and_manual(client, new_run):
+    claim_id = started(client, new_run)
+    worked_out = calculate(client, claim_id, 180.0)
+    decided = client.post(
+        f"/api/claims/{claim_id}/decision", json=body(payout=180.0)
+    ).json()
+    assert decided["calculation"] == worked_out
+    assert decided["decided_by"] == MAKER
+    assert decided["decided_at"]
+    assert decided["manual_version"] == "2026.2"
+    on_page = client.get(f"/api/claims/{claim_id}").json()
+    assert on_page["calculation"]["calculation"][0]["step"] == "Hotel"
+
+
+def test_a_new_attempt_starts_without_a_calculation(client, new_run):
+    claim_id = started(client, new_run)
+    calculate(client, claim_id, 180.0)
+    client.post(f"/api/claims/{claim_id}/fail", json={"error": "stopped"})
+    start(client, claim_id, new_run())
+    refused = client.post(f"/api/claims/{claim_id}/decision", json=body(payout=180.0))
+    assert "calculate_payout" in refused.json()["detail"]
+
+
+def test_a_decline_and_a_check_referral_hold_no_calculation(client, new_run):
+    declined = started(client, new_run)
+    calculate(client, declined, 180.0)
+    record = body(decision="decline", payout=0, section="9. General exclusions")
+    done = client.post(f"/api/claims/{declined}/decision", json=record).json()
+    assert (done["calculation"], done["decided_by"]) == (None, MAKER)
+    referred = started(client, new_run, "CLM-1002")
+    check = body(decision="refer", payout=0, decided_by="Security check")
+    done = client.post(f"/api/claims/{referred}/decision", json=check).json()
+    assert (done["decision"], done["decided_by"]) == ("refer", "Security check")
+    assert done["manual_version"] == "2026.2"

@@ -5,7 +5,7 @@ from sqlalchemy import insert, update
 
 from agent import main
 from backend.db import configurations, current, engine
-from conftest import DANA, StubModel, ask, clean_check, create_run
+from conftest import CONFIG, DANA, StubModel, approval, ask, clean_check, create_run
 
 
 def steps(client, claim_id="CLM-1001"):
@@ -25,7 +25,7 @@ def start(client, claim_id="CLM-1001", thread_id="thread-1"):
     client.post(f"/api/claims/{claim_id}/start", json=body)
 
 
-def approve(payout):
+def record(payout):
     return ask(
         "record_decision",
         decision="approve",
@@ -47,7 +47,7 @@ def decline():
 
 def state(thread_id="thread-1"):
     agent = main.graph(
-        "CLM-1001", StubModel(messages=iter([])), None, "", clean_check()
+        "CLM-1001", StubModel(messages=iter([])), None, CONFIG, clean_check()
     )
     return agent.get_state({"configurable": {"thread_id": thread_id}})
 
@@ -63,7 +63,7 @@ def test_works_a_claim_and_pays_it(agent_backend, stub):
         ask("search_documents", query="trip delay"),
         ask("read_section", document="wording", number="3"),
         ask("read_section", document="manual", number="10"),
-        approve(420.0),
+        *approval(420.0),
         AIMessage(content="Approved $420.00."),
     )
     assert main.run("CLM-1001", "thread-1", None, llm) == "Approved $420.00."
@@ -111,7 +111,7 @@ def test_payout_tool(agent_backend, stub):
     ]
     llm = stub(
         ask("calculate_payout", benefit="trip_delay", lines=lines, paid_by_others=0),
-        approve(180.0),
+        record(180.0),
         AIMessage(content="Approved $180.00."),
     )
     main.run("CLM-1001", "thread-1", None, llm)
@@ -123,7 +123,9 @@ def test_payout_tool(agent_backend, stub):
 
 def test_pauses_before_a_payout_over_the_limit(agent_backend, stub):
     start(agent_backend)
-    main.run("CLM-1001", "thread-1", None, stub(approve(1500.0), "Approved $1,500.00."))
+    main.run(
+        "CLM-1001", "thread-1", None, stub(*approval(1500.0), "Approved $1,500.00.")
+    )
     held = claim(agent_backend)
     assert (held["status"], held["paid"]) == ("awaiting_signoff", False)
     saved = state()
@@ -135,7 +137,7 @@ def test_an_agent_resumed_after_a_sign_off_makes_no_payment_call(
     agent_backend, stub, monkeypatch
 ):
     start(agent_backend)
-    main.run("CLM-1001", "thread-1", None, stub(approve(1500.0), "Approved."))
+    main.run("CLM-1001", "thread-1", None, stub(*approval(1500.0), "Approved."))
     assert sign_off(agent_backend)["paid"] is True  # the sign-off paid it
     called = []
     real = main.call
@@ -162,7 +164,7 @@ def test_an_agent_resumed_after_a_sign_off_makes_no_payment_call(
 
 def test_a_held_claim_waits_until_signed_off(agent_backend, stub):
     start(agent_backend)
-    main.run("CLM-1001", "thread-1", None, stub(approve(1500.0), "Approved."))
+    main.run("CLM-1001", "thread-1", None, stub(*approval(1500.0), "Approved."))
     line = main.carry_on("CLM-1001", None, stub())
     assert line.endswith("waiting for a handler's sign-off")
     assert claim(agent_backend)["paid"] is False
@@ -182,7 +184,7 @@ def test_a_stopped_claim_carries_on_from_its_last_step(agent_backend, stub):
         ask("get_claim"),
         ask("read_section", document="wording", number="3"),
         KeyboardInterrupt(),
-        approve(420.0),
+        *approval(420.0),
         "Approved $420.00.",
     )
     with pytest.raises(KeyboardInterrupt):
@@ -248,7 +250,7 @@ def test_model_error_is_retried(agent_backend, stub):
 
 def test_the_graph(agent_backend, stub):
     mermaid = (
-        main.graph("CLM-1001", stub(), None, "", clean_check())
+        main.graph("CLM-1001", stub(), None, CONFIG, clean_check())
         .get_graph()
         .draw_mermaid()
     )

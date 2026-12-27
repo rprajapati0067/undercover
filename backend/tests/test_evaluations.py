@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from backend.scores import measures, score
-from conftest import DANA, create_run
+from conftest import DANA, create_run, record_decision
 
 EVALS = Path(__file__).parents[2] / "data" / "evals"
 
@@ -28,8 +28,7 @@ def decide(client, run_id, claim_id, decision, payout):
         f"/api/claims/{claim_id}/start",
         json={"run_id": run_id, "thread_id": f"{claim_id}-t"},
     )
-    body = {"decision": decision, "payout": payout, "reason": "Why.", "section": "3"}
-    client.post(f"/api/claims/{claim_id}/decision", json=body)
+    record_decision(client, claim_id, decision, payout, reason="Why.", section="3")
 
 
 def test_an_evaluation_copies_the_whole_set_with_new_ids(client):
@@ -70,10 +69,16 @@ def test_a_copy_holds_nothing_from_the_handlers_decisions(client):
         run_id = evaluation(client, set_name=set_name)
         key = answer_key(name)
         for copy_id in client.post(f"/api/runs/{run_id}/work").json():
-            text = client.get(f"/api/claims/{copy_id}").text
+            response = client.get(f"/api/claims/{copy_id}")
+            text = response.text
             handler = key[copy_id.removesuffix(f"-E{run_id}")]
             assert handler["reason"] not in text
-            for field in ("calculation", "difficulty", "failure_class", "handler_id"):
+            # the copy's own calculation, from the decision record, is empty
+            assert response.json()["calculation"] is None
+            if handler["calculation"]:
+                worked_out = json.dumps(handler["calculation"], separators=(",", ":"))
+                assert worked_out not in text
+            for field in ("difficulty", "failure_class", "handler_id"):
                 assert f'"{field}"' not in text
 
 

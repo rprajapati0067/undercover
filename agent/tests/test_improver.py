@@ -258,7 +258,7 @@ def test_the_service_starts_a_round_and_carries_it_on_after_a_review(
 
 
 def test_the_claim_agent_cant_reach_the_scores_or_the_handlers_decisions():
-    claim = tools.ClaimContext("CLM-1001", "POL-2001", "CUS-3001")
+    claim = tools.ClaimContext("CLM-1001", "POL-2001", "CUS-3001", "Tests")
     names = {t.name for t in tools.claim_tools(claim, direct)}
     assert names == {
         "get_claim",

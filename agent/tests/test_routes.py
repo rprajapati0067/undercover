@@ -5,9 +5,9 @@ import httpx
 from langchain_core.messages import AIMessage
 
 from agent import check, direct, gateway, main, tools
-from conftest import DANA, ask, create_run
+from conftest import CONFIG, DANA, approval, ask, create_run
 
-CLAIM = tools.ClaimContext("CLM-1001", "POL-2001", "CUS-3001")
+CLAIM = tools.ClaimContext("CLM-1001", "POL-2001", "CUS-3001", "Tests")
 
 
 def start(client):
@@ -17,11 +17,6 @@ def start(client):
 
 def steps(client):
     return client.get("/api/claims/CLM-1001/steps").json()
-
-
-def approve(payout):
-    decision = {"decision": "approve", "payout": payout, "reason": "Covered."}
-    return [ask("record_decision", **decision, section="3. Trip Delay")]
 
 
 def by_name(way):
@@ -76,7 +71,7 @@ def test_a_claim_worked_through_the_gateway_is_paid_through_it(gateway, stub):
     llm = stub(
         ask("get_claim"),
         ask("read_section", document="manual", number="99"),
-        *approve(180.0),
+        *approval(180.0),
         AIMessage(content="Approved $180.00."),
     )
     main.run("CLM-1001", "thread-1", None, llm)
@@ -98,7 +93,7 @@ def test_a_tool_the_gateway_refuses_is_recorded_and_work_goes_on(gateway, stub):
     assert refusal[0]["text"].startswith(
         "The Gateway refused undercover-app___get_claim_history: Tool Execution Denied"
     )
-    agent = main.graph("CLM-1001", llm, None, "", main.check_model())
+    agent = main.graph("CLM-1001", llm, None, CONFIG, main.check_model())
     messages = agent.get_state({"configurable": {"thread_id": "thread-1"}})
     replies = [m.text for m in messages.values["messages"] if m.type == "tool"]
     assert replies[0].startswith("Refused by the Gateway: Tool Execution Denied")
@@ -108,7 +103,7 @@ def test_a_payment_the_gateway_refuses_waits_for_a_sign_off(gateway, stub):
     gateway.denied.add("undercover-app___pay_claim")
     client = gateway.client
     start(client)
-    llm = stub(*approve(180.0), AIMessage(content="Approved $180.00."))
+    llm = stub(*approval(180.0), AIMessage(content="Approved $180.00."))
     main.run("CLM-1001", "thread-1", None, llm)
     held = client.get("/api/claims/CLM-1001").json()
     assert (held["status"], held["paid"], held["held_by_gateway"]) == (
@@ -133,3 +128,26 @@ def test_requests_to_the_gateway_are_signed_for_agentcore(monkeypatch):
     assert authorization.startswith("AWS4-HMAC-SHA256 Credential=AKIDSTANDIN/")
     assert "/us-east-1/bedrock-agentcore/aws4_request" in authorization
     assert "X-Amz-Date" in signed.headers
+
+
+def test_the_agent_records_a_complete_decision_the_model_cant_sign(agent_backend, stub):
+    start(agent_backend)
+    main.run("CLM-1001", "thread-1", None, stub(*approval(420.0), "Approved."))
+    worked = agent_backend.get("/api/claims/CLM-1001").json()
+    assert worked["decided_by"] == "UnderCover Agent, version 1"
+    assert worked["manual_version"] == "2026.2"
+    assert worked["calculation"]["payout"] == 420.0
+    assert worked["paid"]
+    assert "decided_by" not in by_name(direct)["record_decision"].args
+
+
+def test_a_refused_record_reaches_the_model_and_it_tries_again(agent_backend, stub):
+    start(agent_backend)
+    skipped = ask(
+        "record_decision", decision="approve", payout=420.0, reason="Ok.", section="6"
+    )
+    llm = stub(skipped, *approval(420.0), "Approved.")
+    main.run("CLM-1001", "thread-1", None, llm)
+    refused = [s for s in steps(agent_backend) if "section 14" in s["text"]]
+    assert "calculate_payout" in refused[0]["text"]
+    assert agent_backend.get("/api/claims/CLM-1001").json()["decision"] == "approve"

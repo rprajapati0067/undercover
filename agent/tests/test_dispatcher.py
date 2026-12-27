@@ -8,7 +8,7 @@ from sqlalchemy import update
 
 from agent import checkpoint, dispatcher, main
 from backend.db import claims, engine
-from conftest import DANA, ask, create_run
+from conftest import DANA, approval, ask, create_run
 
 
 @pytest.fixture
@@ -160,10 +160,8 @@ def test_a_dispatch_skips_a_claim_the_service_is_resuming(no_waits, stub, monkey
 
 def test_a_claim_held_in_a_dispatch_is_paid_after_its_sign_off(no_waits, stub):
     [claim_id] = only(no_waits, 1)
-    approve = ask(
-        "record_decision", decision="approve", payout=1500, reason="Yes.", section="6"
-    )
-    lines = dispatcher.dispatch(create_run(no_waits), 3, stub(approve, "Approved."))
+    approve = approval(1500)
+    lines = dispatcher.dispatch(create_run(no_waits), 3, stub(*approve, "Approved."))
     assert lines == [
         f"{claim_id}: approve, payout $1,500.00, waiting for a handler's sign-off"
     ]
@@ -187,10 +185,7 @@ def test_an_evaluation_works_its_copies_and_leaves_the_queue_alone(no_waits, stu
     run_id = create_run(
         no_waits, kind="evaluation", set_name="evaluation", tiny=True, concurrency=1
     )
-    approve = ask(
-        "record_decision", decision="approve", payout=1500, reason="Yes.", section="6"
-    )
-    llm = stub(approve, "Approved.", *[r for _ in range(4) for r in declined()])
+    llm = stub(*approval(1500), "Approved.", *[r for _ in range(4) for r in declined()])
     lines = dispatcher.dispatch(run_id, 1, llm)
     assert len(lines) == 5
     scored = no_waits.get(f"/api/evaluations/{run_id}").json()

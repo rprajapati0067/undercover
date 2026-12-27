@@ -1,4 +1,4 @@
-import { agent } from "./agent";
+import { agent, recordDecision } from "./agent";
 import { expect, test } from "@playwright/test";
 import { signIn } from "./signin";
 
@@ -50,18 +50,12 @@ test("a dispatch played out through the API shows in the run panel", async ({
       data: { run_id, thread_id: `${claimId}-e2e` },
     });
   }
-  await request.post(`/api/claims/${first}/decision`, {
-    headers: agent,
-    data: { decision: "decline", payout: 0, reason: "-", section: "-" },
-  });
+  await recordDecision(request, first, "decline", 0);
   await page.goto("/");
   const table = page.getByRole("table", { name: "Claims in this dispatch" });
   await expect(table.locator("tbody tr")).toHaveCount(26);
   await expect(page.getByText(/1 of 26 finished/)).toBeVisible();
-  await request.post(`/api/claims/${second}/decision`, {
-    headers: agent,
-    data: { decision: "refer", payout: 0, reason: "-", section: "-" },
-  });
+  await recordDecision(request, second, "refer", 0);
   await expect(page.getByText(/2 of 26 finished/)).toBeVisible();
   await request.post(`/api/runs/${String(run_id)}/finish`, { headers: agent });
   const summary = page.getByLabel("Dispatch summary");
