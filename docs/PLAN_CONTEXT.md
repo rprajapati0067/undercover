@@ -177,16 +177,16 @@ Five phases, one for each step of the brief, each committed when its criteria pa
 
 ### Phase 4: memory of each customer
 
-- [ ] `langgraph-checkpoint-aws` is a dependency, and `agent/memory.py` builds the store from `UNDERCOVER_MEMORY_ID` in the AWS CLI's region
-- [ ] Tests with a stand-in store:
+- [x] `langgraph-checkpoint-aws` is a dependency, and `agent/memory.py` builds the store from `UNDERCOVER_MEMORY_ID` in the AWS CLI's region
+- [x] Tests with a stand-in store:
   - after a decision, two events are saved: the claim's details as the customer's, and the decision as the agent's
   - nothing is saved for a claim the check referred, or for an evaluation's copy
   - a search stays under the claim's customer and leaves out this claim's own summary
   - with memory off, there's no `search_memory` tool, nor on an evaluation's copy
   - a store that can't be reached leaves the decision standing and gives the model a refusal
-- [ ] `backend/instructions/claim.md` and the improver's sentence name the new tools
-- [ ] With `npm run dev` running and no `UNDERCOVER_MEMORY_ID`, the agent's graph has no memory tool
-- [ ] `npm run check` passes with `.env` moved aside
+- [x] `backend/instructions/claim.md` and the improver's sentence name the new tools
+- [x] With `npm run dev` running and no `UNDERCOVER_MEMORY_ID`, the agent's graph has no memory tool
+- [x] `npm run check` passes with `.env` moved aside
 
 ### Phase 5: every step on the claim page
 

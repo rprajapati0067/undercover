@@ -24,10 +24,11 @@ from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.store.base import BaseStore
 from langgraph.types import Command, RetryPolicy, interrupt
 from pydantic import SecretStr, ValidationError
 
-from agent import check, tools
+from agent import check, memory, tools
 from agent.backend_api import BackendError, call
 from agent.checkpoint import checkpointer
 from agent.gateway import GatewayRefused
@@ -127,7 +128,9 @@ def use_tool(
         content = f"Refused: there is no tool called {name}"
     except ValidationError as error:
         content = f"Refused: the tool's arguments are not valid. {error}"
-    if name == "read_section" and not content.startswith("Refused"):
+    if name == "search_memory":
+        step("memory_search", f"Searched memory for {args}: {content}", claim_id)
+    elif name == "read_section" and not content.startswith("Refused"):
         title = json.loads(content)["title"]
         document = DOCUMENT_NAMES[args["document"]]
         step("read", f"{document} section {args['number']}: {title}", claim_id)
@@ -212,6 +215,23 @@ def pay_claim(claim_id: str, payout: float, way: ModuleType) -> dict[str, Any]:
     return {"status": paid["status"]}
 
 
+def claim_context(found: dict[str, Any], config: dict[str, Any]) -> tools.ClaimContext:
+    """What the agent knows about a claim, which its tools fill in for the model."""
+    return tools.ClaimContext(
+        found["claim_id"],
+        found["claim"]["policy_id"],
+        found["claim"]["customer_id"],
+        decided_by=f"{AGENT_NAME}, version {config['version']}",
+    )
+
+
+def remember_claim(claim_id: str, store: BaseStore) -> None:
+    """Save a decided claim to memory and record what was saved."""
+    saved = memory.save(store, call("GET", f"/api/claims/{claim_id}"))
+    if saved:
+        step("memory_save", "Saved to memory: " + " ".join(saved), claim_id)
+
+
 def graph(
     claim_id: str,
     llm: BaseChatModel,
@@ -222,16 +242,13 @@ def graph(
     """Build the claim agent's graph for one claim from a version of its configuration,
     saving progress after every step; its model calls, and the security check's, are
     recorded with the run."""
-    known = call("GET", f"/api/claims/{claim_id}")["claim"]
-    claim = tools.ClaimContext(
-        claim_id,
-        known["policy_id"],
-        known["customer_id"],
-        decided_by=f"{AGENT_NAME}, version {config['version']}",
-    )
+    found = call("GET", f"/api/claims/{claim_id}")
+    claim = claim_context(found, config)
     instructions = config["instructions"]
     way = tools.route()
-    claim_tools = {t.name: t for t in tools.claim_tools(claim, way)}
+    # An evaluation's copy is worked without memory, so scores never depend on it
+    store = None if found["evaluation_id"] else memory.store()
+    claim_tools = {t.name: t for t in tools.claim_tools(claim, way, store)}
     model_with_tools = llm.bind_tools(list(claim_tools.values()))
 
     def check_claim(state: ClaimState) -> dict[str, Any]:
@@ -264,6 +281,12 @@ def graph(
                 for request in last.tool_calls
             ]
         }
+
+    def remember(state: ClaimState) -> dict[str, Any]:
+        """Save the claim and the agent's decision to memory, in code, every time."""
+        if store is not None and state["decision"] is not None:
+            remember_claim(claim_id, store)
+        return {}
 
     def outcome(state: ClaimState) -> dict[str, Any]:
         """Record the agent's reply and read back what the backend made of the claim."""
@@ -306,6 +329,7 @@ def graph(
         ),
     )
     builder.add_node("outcome", outcome)
+    builder.add_node("remember", remember)
     builder.add_node("signoff", signoff)
     builder.add_node("pay", pay)
 
@@ -313,7 +337,8 @@ def graph(
     builder.add_conditional_edges("check", after_check, ["agent", END])
     builder.add_conditional_edges("agent", after_agent, ["tools", "outcome"])
     builder.add_edge("tools", "agent")
-    builder.add_conditional_edges("outcome", after_outcome, ["signoff", "pay", END])
+    builder.add_edge("outcome", "remember")
+    builder.add_conditional_edges("remember", after_outcome, ["signoff", "pay", END])
     builder.add_edge("signoff", END)
     builder.add_conditional_edges("pay", after_pay, ["signoff", END])
     return builder.compile(checkpointer=checkpointer())

@@ -54,9 +54,13 @@ more than our tolerance allows, and never below our business objectives. Code, \
 not you, keeps or rolls back each version, by our rule on the held-out claims.
 
 The claim agent works from its instructions, the claim, the customer's policy and \
-the customer's earlier claims. It has tools to list and read the sections of the \
-policy wording and the claims manual, which it reads as it needs them, and a tool \
-that works out the payout with our payout rules. The configuration is its \
+the customer's earlier claims. It has tools for the context layer: to look up the \
+terms the wording defines, the meaning of each field, the plans, the claim rules and \
+outside facts such as storms and strikes, and to search and read the sections of the \
+policy wording and the claims manual, which it reads as it needs them. It has a tool \
+that works out the payout with our payout rules, and a decision record must be \
+complete, as claims manual section 14 says. Outside evaluations it can also search \
+its memory of the customer's earlier claims. The configuration is its \
 instructions, its model and its reasoning effort.
 
 A change states rules that hold for any claim. It never names a claim, a customer \

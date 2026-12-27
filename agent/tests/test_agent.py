@@ -254,7 +254,7 @@ def test_the_graph(agent_backend, stub):
         .get_graph()
         .draw_mermaid()
     )
-    for edge in ("agent", "tools", "outcome", "signoff", "pay"):
+    for edge in ("agent", "tools", "outcome", "remember", "signoff", "pay"):
         assert edge in mermaid
     assert "signoff --> pay" not in mermaid  # a sign-off pays the claim itself
     assert "__start__ --> check" in mermaid

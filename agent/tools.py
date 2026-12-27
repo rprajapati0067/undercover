@@ -3,22 +3,31 @@ what the agent already knows, so the model acts only on its own claim and reads
 only its own customer's data (claims manual section 11)."""
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Any, Literal
 
 from langchain_core.tools import BaseTool, tool
+from langgraph.store.base import BaseStore
 
-from agent import direct, gateway
+from agent import direct, gateway, memory
 from backend.payout import Benefit, Line
 
 APP = "undercover-app"
 CONTEXT = "undercover-context"
 Document = Literal["wording", "manual"]
+Record = Literal["claim", "policy", "previous_claim"]
+Plan = Literal["economy", "premium", "first"]
 TARGETS = {
     "get_claim": APP,
     "get_policy": APP,
     "get_claim_history": APP,
+    "lookup_term": CONTEXT,
+    "describe_fields": CONTEXT,
+    "get_plan": CONTEXT,
+    "get_claim_rules": CONTEXT,
+    "search_reference_data": CONTEXT,
     "search_documents": CONTEXT,
     "read_section": CONTEXT,
     "calculate_payout": APP,
@@ -49,11 +58,11 @@ def shown_name(name: str, way: ModuleType) -> str:
     return name
 
 
-def claim_tools(claim: ClaimContext, way: ModuleType) -> list[BaseTool]:
-    """The model's tools for one claim, on one route."""
+Use = Callable[..., str]  # calls one of the model's tools on the claim's route
 
-    def use(name: str, **arguments: Any) -> str:
-        return way.call_tool(TARGETS[name], name, arguments)
+
+def app_tools(claim: ClaimContext, use: Use) -> list[BaseTool]:
+    """The claims platform's tools, filled in with what the agent knows."""
 
     @tool
     def get_claim() -> str:
@@ -69,17 +78,6 @@ def claim_tools(claim: ClaimContext, way: ModuleType) -> list[BaseTool]:
     def get_claim_history() -> str:
         """Get the customer's earlier claims, with their dates, outcomes and amounts."""
         return use("get_claim_history", customer_id=claim.customer_id)
-
-    @tool
-    def search_documents(query: str) -> str:
-        """Find the sections of the policy wording and the claims manual that hold
-        every word of a query."""
-        return use("search_documents", query=query)
-
-    @tool
-    def read_section(document: Document, number: str) -> str:
-        """Read one numbered section of the policy wording or the claims manual."""
-        return use("read_section", document=document, number=number)
 
     @tool
     def calculate_payout(
@@ -115,15 +113,79 @@ def claim_tools(claim: ClaimContext, way: ModuleType) -> list[BaseTool]:
             decided_by=claim.decided_by,
         )
 
+    return [get_claim, get_policy, get_claim_history, calculate_payout, record_decision]
+
+
+def context_tools(use: Use) -> list[BaseTool]:
+    """The context layer's tools, which take only what the model asks."""
+
+    @tool
+    def lookup_term(term: str) -> str:
+        """Look up a term the policy wording defines, and where it comes from."""
+        return use("lookup_term", term=term)
+
+    @tool
+    def describe_fields(record: Record) -> str:
+        """Describe the fields of a claim, a policy or a previous claim."""
+        return use("describe_fields", record=record)
+
+    @tool
+    def get_plan(plan: Plan) -> str:
+        """Get one plan's limits, waiting periods and deductible, and the add-ons."""
+        return use("get_plan", plan=plan)
+
+    @tool
+    def get_claim_rules() -> str:
+        """Get the rules claims operations applies to every claim."""
+        return use("get_claim_rules")
+
+    @tool
+    def search_reference_data(query: str) -> str:
+        """Find the outside facts (events, places and products) holding every word."""
+        return use("search_reference_data", query=query)
+
+    @tool
+    def search_documents(query: str) -> str:
+        """Find the sections of the policy wording and the claims manual that hold
+        every word of a query."""
+        return use("search_documents", query=query)
+
+    @tool
+    def read_section(document: Document, number: str) -> str:
+        """Read one numbered section of the policy wording or the claims manual."""
+        return use("read_section", document=document, number=number)
+
     return [
-        get_claim,
-        get_policy,
-        get_claim_history,
+        lookup_term,
+        describe_fields,
+        get_plan,
+        get_claim_rules,
+        search_reference_data,
         search_documents,
         read_section,
-        calculate_payout,
-        record_decision,
     ]
+
+
+def claim_tools(
+    claim: ClaimContext, way: ModuleType, store: BaseStore | None = None
+) -> list[BaseTool]:
+    """The model's tools for one claim, on one route, with a search of memory when
+    there's a memory to search."""
+
+    def use(name: str, **arguments: Any) -> str:
+        return way.call_tool(TARGETS[name], name, arguments)
+
+    found = [*app_tools(claim, use), *context_tools(use)]
+    if store is None:
+        return found
+
+    @tool
+    def search_memory(query: str) -> str:
+        """Search what we remember about this claim's customer from their earlier
+        claims."""
+        return memory.search(store, claim.customer_id, claim.claim_id, query)
+
+    return [*found, search_memory]
 
 
 def pay(claim_id: str, amount: float, way: ModuleType) -> dict[str, Any]:

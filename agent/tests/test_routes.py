@@ -2,9 +2,11 @@ import json
 
 import boto3
 import httpx
+import pytest
 from langchain_core.messages import AIMessage
 
 from agent import check, direct, gateway, main, tools
+from agent.mcp_call import Refused
 from conftest import CONFIG, DANA, approval, ask, create_run
 
 CLAIM = tools.ClaimContext("CLM-1001", "POL-2001", "CUS-3001", "Tests")
@@ -151,3 +153,30 @@ def test_a_refused_record_reaches_the_model_and_it_tries_again(agent_backend, st
     refused = [s for s in steps(agent_backend) if "section 14" in s["text"]]
     assert "calculate_payout" in refused[0]["text"]
     assert agent_backend.get("/api/claims/CLM-1001").json()["decision"] == "approve"
+
+
+CONTEXT_CALLS = {
+    "lookup_term": {"term": "unattended"},
+    "describe_fields": {"record": "previous_claim"},
+    "get_plan": {"plan": "premium"},
+    "get_claim_rules": {},
+    "search_reference_data": {"query": "Lisbon strike"},
+    "search_documents": {"query": "unattended"},
+    "read_section": {"document": "manual", "number": "14"},
+}
+
+
+def test_the_context_layers_tools_answer_the_same_on_both_routes(gateway):
+    on_direct, on_gateway = by_name(direct), by_name(tools.gateway)
+    for name, arguments in CONTEXT_CALLS.items():
+        answer = on_direct[name].invoke(arguments)
+        assert json.loads(answer)  # an answer, not a refusal
+        assert on_gateway[name].invoke(arguments) == answer
+        assert f"undercover-context___{name}" in gateway.called
+
+
+def test_a_context_refusal_reaches_the_model_on_both_routes(gateway):
+    for way in (direct, tools.gateway):
+        refused = by_name(way)["read_section"]
+        with pytest.raises(Refused, match="No section 99 in the manual"):
+            refused.invoke({"document": "manual", "number": "99"})
