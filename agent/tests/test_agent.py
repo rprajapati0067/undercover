@@ -90,7 +90,8 @@ def test_records_steps_sections_and_refusals(agent_backend, stub):
     assert [s["kind"] for s in recorded] == ["tool", "read", "tool", "tool", "reply"]
     assert recorded[0]["text"].startswith("get_claim")
     assert recorded[1]["text"] == "Policy wording section 3: Trip Delay"
-    assert "Refused: No section 99 in the manual" in recorded[2]["text"]
+    assert "-> Refused: " in recorded[2]["text"]
+    assert "No section 99 in the manual" in recorded[2]["text"]
     assert "Refused: there is no tool called pay_claim" in recorded[3]["text"]
     tool_replies = [m for m in state().values["messages"] if m.type == "tool"]
     assert tool_replies[2].text.startswith("Refused")

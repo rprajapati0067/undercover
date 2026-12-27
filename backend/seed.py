@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import yaml
 from sqlalchemy import insert, inspect, text
 
 from backend.db import (
@@ -12,6 +13,7 @@ from backend.db import (
     claims,
     configurations,
     current,
+    documents,
     engine,
     held_out_claims,
     metadata,
@@ -21,6 +23,8 @@ from backend.db import (
 )
 
 DATA = Path(__file__).parent.parent / "data"
+CONTEXT = Path(__file__).parent.parent / "context"  # data governance's files
+DOCUMENTS = {"wording": "policy_wording.md", "manual": "claims_manual.md"}
 INSTRUCTIONS = Path(__file__).parent / "instructions"
 FIRST_MODEL = {"model": "openai/gpt-6-luna", "reasoning_effort": "low"}
 RECORDS = {
@@ -47,6 +51,32 @@ def with_security(name: str) -> list[dict[str, Any]]:
 def oldest_first(claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Claims, oldest submitted first; their order breaks ties."""
     return sorted(claims, key=lambda claim: claim["submitted_on"])
+
+
+def plans() -> dict[str, Any]:
+    """The plans and add-ons, from the context layer's plans.yaml."""
+    found = yaml.safe_load((CONTEXT / "plans.yaml").read_text(encoding="utf-8"))
+    return {key: found[key] for key in ("plans", "deductible_applies_to", "add_ons")}
+
+
+def document_rows() -> list[dict[str, Any]]:
+    """The two documents from context/, each with its version and source from its
+    front matter."""
+    rows = []
+    for document, file in DOCUMENTS.items():
+        text = (CONTEXT / file).read_text(encoding="utf-8")
+        _, matter, body = text.split("---\n", 2)
+        front = yaml.safe_load(matter)
+        rows.append(
+            {
+                "document": document,
+                "file": file,
+                "version": front["version"],
+                "source": json.dumps(front["source"]),
+                "text": body.strip(),
+            }
+        )
+    return rows
 
 
 def read(name: str) -> str:
@@ -88,9 +118,7 @@ def seed() -> None:
             for kind, key in RECORDS.items()
             for item in (with_security(kind) if kind in SECURITY else load(kind))
         ]
-        rows.append(
-            {"kind": "plans", "record_id": "all", "data": json.dumps(load("plans"))}
-        )
+        rows.append({"kind": "plans", "record_id": "all", "data": json.dumps(plans())})
         rows.append(
             {
                 "kind": "company",
@@ -99,6 +127,7 @@ def seed() -> None:
             }
         )
         db.execute(insert(records), rows)
+        db.execute(insert(documents), document_rows())
         db.execute(
             insert(claims),
             [

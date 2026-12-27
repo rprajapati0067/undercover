@@ -157,14 +157,14 @@ Five phases, one for each step of the brief, each committed when its criteria pa
 
 ### Phase 2: the context layer
 
-- [ ] `context/server.py` with its seven tools, each with a one-line docstring and no optional inputs; `uv run -m context` serves them at `http://127.0.0.1:8006/mcp`, and `npm run dev` starts it
-- [ ] Tests call each tool against the real files, including an unknown term, a section that doesn't exist, and a search that finds nothing, and each answer names its file and source
-- [ ] A test calls `context.server.handler` twice in one process with Function URL events and a Function URL's host: first listing the tools, then calling one. Both succeed
-- [ ] The `context` group exists, and `npm run check` imports `context.server` with only that group
-- [ ] Seeding loads the plans from `context/plans.yaml` (the payout tests pass unchanged) and the two documents into the `documents` table with their versions; nothing reads the three `data/` files any more
-- [ ] `search_documents`, `read_section` and `list_sections` have left the app, and the agent's API document has exactly the six operations
-- [ ] With `npm run dev` running, the agent's context tools answer on the direct route
-- [ ] `npm run check` passes with `.env` moved aside
+- [x] `context/server.py` with its seven tools, each with a one-line docstring and no optional inputs; `uv run -m context` serves them at `http://127.0.0.1:8006/mcp`, and `npm run dev` starts it
+- [x] Tests call each tool against the real files, including an unknown term, a section that doesn't exist, and a search that finds nothing, and each answer names its file and source
+- [x] A test calls `context.server.handler` twice in one process with Function URL events and a Function URL's host: first listing the tools, then calling one. Both succeed
+- [x] The `context` group exists, and `npm run check` imports `context.server` with only that group
+- [x] Seeding loads the plans from `context/plans.yaml` (the payout tests pass unchanged) and the two documents into the `documents` table with their versions; nothing reads the three `data/` files any more
+- [x] `search_documents`, `read_section` and `list_sections` have left the app, and the agent's API document has exactly the six operations
+- [x] With `npm run dev` running, the agent's context tools answer on the direct route
+- [x] `npm run check` passes with `.env` moved aside
 
 ### Phase 3: a complete decision record
 

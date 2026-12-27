@@ -1,5 +1,6 @@
 import itertools
 import json
+import os
 import socket
 import threading
 import time
@@ -16,11 +17,13 @@ from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from starlette.concurrency import run_in_threadpool
 
-from agent import backend_api, checkpoint, direct, main
+from agent import backend_api, checkpoint, direct, main, mcp_call
 from backend import auth, improvement, judge
 from backend.main import app
 from backend.seed import seed
+from context.server import TOOLS, build_server
 
 OUTSIDE_KEYS = (
     "DATABASE_URL",
@@ -145,9 +148,18 @@ def clean_check() -> StubModel:
     return StubModel(messages=itertools.repeat(screening(found=False)))
 
 
+@pytest.fixture(scope="session")
+def context_layer() -> Iterator[str]:
+    """The real context layer, served on the laptop for the whole test session."""
+    with serve(build_server().streamable_http_app()) as address:
+        yield f"{address}/mcp"
+
+
 @pytest.fixture
-def agent_backend(client, monkeypatch):
-    """Point the agent at the test backend, with no waits between retries."""
+def agent_backend(client, context_layer, monkeypatch):
+    """Point the agent at the test backend and the context layer, with no waits
+    between retries."""
+    monkeypatch.setenv("UNDERCOVER_CONTEXT", context_layer)
     monkeypatch.setattr(backend_api, "backend", lambda: TestClient(app))
     monkeypatch.setattr(main, "RETRY_DELAY", 0)
     monkeypatch.setattr(main, "check_model", clean_check)
@@ -207,6 +219,7 @@ class StandinGateway:
         self.denied: set[str] = set()
         self.called: list[str] = []
         self.client: TestClient | None = None  # the test backend, for the tests
+        self.context = ""  # the context layer's address
         self.app = FastAPI()
         self.app.post("/mcp")(self.mcp)
 
@@ -214,16 +227,26 @@ class StandinGateway:
         return {"jsonrpc": "2.0", "id": request_id, "result": result}
 
     def call(self, name: str, arguments: dict) -> dict:
-        operation = name.partition("___")[2]
+        target, _, operation = name.partition("___")
         self.called.append(name)
         if name in self.denied:
             raise PermissionError(f"Tool Execution Denied: {name}")
+        if target == "undercover-context":
+            return self.call_context(operation, arguments)
         method, path, body = direct.request(operation, arguments)
         response = TestClient(app, headers=AGENT).request(method, path, json=body)
         return {
             "content": [{"type": "text", "text": response.text}],
             "isError": response.is_error,
         }
+
+    def call_context(self, tool: str, arguments: dict) -> dict:
+        """Pass a context tool to the context layer, as the Gateway does."""
+        try:
+            text, failed = mcp_call.call_tool(self.context, tool, arguments), False
+        except mcp_call.Refused as error:
+            text, failed = str(error), True
+        return {"content": [{"type": "text", "text": text}], "isError": failed}
 
     async def mcp(self, request: Request) -> Response:
         message = await request.json()
@@ -241,13 +264,17 @@ class StandinGateway:
             listed = [
                 {"name": f"undercover-app___{name}", "inputSchema": {"type": "object"}}
                 for name in direct.OPERATIONS
+            ] + [
+                {"name": f"undercover-context___{t.__name__}", "inputSchema": {}}
+                for t in TOOLS
             ]
             return self.reply(self.answer(request_id, {"tools": listed}))
         if method != "tools/call":
             return self.reply(self.answer(request_id, {}))
         params = message["params"]
         try:
-            result = self.call(params["name"], params.get("arguments", {}))
+            arguments = params.get("arguments", {})
+            result = await run_in_threadpool(self.call, params["name"], arguments)
         except PermissionError as error:
             error_body = {"code": -32002, "message": str(error)}
             return self.reply({"jsonrpc": "2.0", "id": request_id, "error": error_body})
@@ -262,6 +289,7 @@ def gateway(agent_backend, monkeypatch):
     """Put the agent on a stand-in Gateway, with stand-in AWS credentials."""
     standin = StandinGateway()
     standin.client = agent_backend
+    standin.context = os.environ["UNDERCOVER_CONTEXT"]
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIDSTANDIN")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "stand-in-secret")
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")

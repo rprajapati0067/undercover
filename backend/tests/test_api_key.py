@@ -18,8 +18,7 @@ EXPECTED = {
         "start_claim", "record_decision", "pay_claim", "calculate_payout",
         "fail_claim", "hold_for_signoff", "add_step", "record_usage",
         "get_claim_configuration",
-        "list_sections", "read_section", "get_policy", "get_claim_history",
-        "search_documents", "create_run", "stop_runs",
+        "get_policy", "get_claim_history", "create_run", "stop_runs",
         "take_run_claims", "finish_run", "may_start_claim", "create_round",
         "get_round", "read_results", "set_round_stage", "record_proposal",
         "record_review", "save_version", "save_recipe", "record_round_usage",
@@ -117,7 +116,7 @@ def test_every_route_has_exactly_one_guard():
     assert found == EXPECTED
 
 
-def test_the_agents_document_has_exactly_its_eight_operations(bare):
+def test_the_agents_document_has_exactly_its_six_operations(bare):
     document = bare.get("/api/agent/openapi.json", headers=AGENT).json()
     operations = {
         operation["operationId"]: operation
@@ -128,8 +127,6 @@ def test_the_agents_document_has_exactly_its_eight_operations(bare):
         "get_claim",
         "get_policy",
         "get_claim_history",
-        "search_documents",
-        "read_section",
         "calculate_payout",
         "record_decision",
         "pay_claim",

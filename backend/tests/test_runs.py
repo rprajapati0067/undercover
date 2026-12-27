@@ -1,3 +1,9 @@
+import json
+
+from sqlalchemy import select
+
+from backend.db import documents, engine, records
+from backend.seed import DATA
 from conftest import RUN
 
 
@@ -17,21 +23,27 @@ def decline(client, claim_id):
     )
 
 
-def test_list_sections(client):
-    manual = client.get("/api/documents/manual/sections").json()
-    wording = client.get("/api/documents/wording/sections").json()
-    assert len(manual) == 14
-    assert len(wording) == 12
-    assert manual[8] == {"number": "9", "title": "Repeat claims"}
+def test_seeding_reads_the_plans_and_documents_from_the_context_layer(client):
+    with engine().connect() as db:
+        rows = {r.document: r for r in db.execute(select(documents))}
+        plans = json.loads(
+            db.execute(
+                select(records.c.data).where(records.c.kind == "plans")
+            ).scalar_one()
+        )
+    assert {name: r.version for name, r in rows.items()} == {
+        "wording": "2026.1",
+        "manual": "2026.2",
+    }
+    assert json.loads(rows["manual"].source)["owner"] == "Head of claims operations"
+    assert rows["manual"].text.startswith("# UnderCover Claims Handling Manual")
+    assert "reviewed:" not in rows["wording"].text
+    assert plans == json.loads((DATA / "plans.json").read_text(encoding="utf-8"))
 
 
-def test_read_section(client):
-    section = client.get("/api/documents/manual/sections/9").json()
-    assert section["title"] == "Repeat claims"
-    assert "## " not in section["text"]
-    assert "Meals without receipts" not in section["text"]
-    assert client.get("/api/documents/manual/sections/99").status_code == 404
-    assert client.get("/api/documents/other/sections/1").status_code == 422
+def test_the_app_no_longer_serves_the_documents(client):
+    assert client.get("/api/documents/manual/sections/9").status_code == 404
+    assert client.get("/api/documents/search?query=watch").status_code == 404
 
 
 def test_create_run(client):

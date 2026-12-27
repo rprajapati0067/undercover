@@ -67,6 +67,16 @@ claims = Table(
     Column("held_by_gateway", Boolean, nullable=False, default=False),
 )
 
+documents = Table(  # the policy wording and the claims manual, from context/
+    "documents",
+    metadata,
+    Column("document", String, primary_key=True),  # wording or manual
+    Column("file", String, nullable=False),
+    Column("version", String, nullable=False),
+    Column("source", Text, nullable=False),
+    Column("text", Text, nullable=False),
+)
+
 records = Table(
     "records",
     metadata,

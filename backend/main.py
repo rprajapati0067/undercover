@@ -20,7 +20,6 @@ from backend import (
     agent_service,
     claims,
     configuration,
-    documents,
     evaluations,
     improvement,
     runs,
@@ -41,7 +40,6 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="UnderCover", lifespan=lifespan)
 app.include_router(claims.router)
 app.include_router(claims.records_router)
-app.include_router(documents.router)
 app.include_router(runs.router)
 app.include_router(agent_service.router)
 app.include_router(evaluations.router)
@@ -72,8 +70,6 @@ AGENT_OPERATIONS = {
     "get_claim",
     "get_policy",
     "get_claim_history",
-    "search_documents",
-    "read_section",
     "calculate_payout",
     "record_decision",
     "pay_claim",

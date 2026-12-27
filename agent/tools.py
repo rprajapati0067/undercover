@@ -13,13 +13,14 @@ from agent import direct, gateway
 from backend.payout import Benefit, Line
 
 APP = "undercover-app"
+CONTEXT = "undercover-context"
 Document = Literal["wording", "manual"]
 TARGETS = {
     "get_claim": APP,
     "get_policy": APP,
     "get_claim_history": APP,
-    "search_documents": APP,
-    "read_section": APP,
+    "search_documents": CONTEXT,
+    "read_section": CONTEXT,
     "calculate_payout": APP,
     "record_decision": APP,
 }  # which target on the Gateway has each of the model's tools
