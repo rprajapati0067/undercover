@@ -81,7 +81,8 @@ def test_a_claim_worked_through_the_gateway_is_paid_through_it(gateway, stub):
     worked = gateway_client.get("/api/claims/CLM-1001").json()
     assert (worked["status"], worked["paid"]) == ("decided", True)
     refused = [s for s in steps(gateway_client) if "No section 99" in s["text"]]
-    assert refused[0]["kind"] == "tool"
+    assert refused[0]["kind"] == "refusal"
+    assert refused[0]["text"].startswith("undercover-context___read_section")
     assert "Refused: " in refused[0]["text"]
 
 

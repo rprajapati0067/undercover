@@ -32,8 +32,9 @@ To check the agent, a handler starts an evaluation from the dashboard: the agent
 - The queue, with where each claim stands: waiting, in progress, waiting for sign-off, decided or left for a handler, and a count of each.
 - The current dispatch: its status, how many claim agents ran at once, each of its claims with the decision, payout, status, model cost and time, and its model cost, run time and the claims' working time.
 - The scoreboard: each evaluation with its set, claim agents, model and status, and its decision accuracy, accuracy, cost of mistakes, straight-through rate, cost and time per claim and run time; and for each evaluation, its claims with our handler's decision beside the agent's and the misses marked.
-- Each claim in full, with the agent's decision and its reasons, and the sections of the wording and the manual it read.
-- What the agent is doing on a claim while it works, step by step.
+- Each claim in full, with the agent's whole decision record: the decision, the payout and its calculation line by line, the reason, the section relied on, who decided, when, and under which version of the claims manual.
+- Everything the agent looked up in our context layer, once each and grouped by file, with each file's system, owner and review date.
+- What the agent is doing on a claim while it works, step by step: each tool call, each lookup with where it came from, each search of memory and save to it, and every refusal, standing out, with the Gateway's own refusals labelled as the Gateway's.
 - The claim agent's configuration: its instructions, model and reasoning effort, in versions, each with who proposed and approved it and why, its held-out scores and what it changed from the version before.
 - Improvement: the improver's rounds as they happen, a proposed change or recipe with what it changes for a senior handler to approve or reject with a reason, each round's held-out scores before and after with its verdict and cost, a chart of the versions tried, and the improver's recipe in versions.
 - The settings: the approval limit, our business objectives, the noise and tolerance of our rule, each round's spending limit and claim agents at once, and the models allowed. Every handler can see them; only a handler who can approve payouts over the limit changes them.
@@ -47,12 +48,16 @@ To check the agent, a handler starts an evaluation from the dashboard: the agent
 - Handlers sign in. Every action is taken as the signed-in handler. Starting, stopping or reviewing an improvement round and changing a setting need a handler who can approve payouts over the limit.
 - A new version of the claim agent becomes current only after a senior handler approves the change and it passes our rule on the held-out claims, which the improver never sees: it meets the business objectives, at least one measure improves by more than its noise, and none gets worse by more than its tolerance. A round never spends more than its spending limit.
 - Decisions follow the policy wording, and the claims manual where the wording leaves something open.
+- The agent learns about the business from our context layer: data governance's glossary, data dictionary, plans, claim rules, reference data and the two documents, each answer saying which file it came from and who owns it. The context layer is read only.
+- Every decision record is complete, as claims manual section 14 says: the decision, the payout with its calculation for an approval, the reason, the section relied on, who decided, when, and the version of the manual. The app refuses a record that isn't, and the agent puts it right.
+- The agent may remember each customer's earlier claims in AgentCore Memory, kept to that customer: what it saves is the claim's summary, benefit, date, place and items, and its decision, never the story or documents. A claim the security check referred, and an evaluation's copy, is never saved, and an evaluation never uses memory. The claim history in our records still decides repeat claims.
+- On AWS, the agent reaches the app and the context layer through the AgentCore Gateway, whose policy may refuse a tool. A payment it refuses waits for a handler's sign-off, as one over the limit does.
 - Our handlers' own decisions on these claims are in `data/evals/`. We use them to check the agent's work. The agent must never see them.
 - Amounts are in US dollars.
 
 ## Our records
 
-Everything is in `data/`, described in `data/README.md`: the claims queue, the policies, the customers, the plans, the handlers, the policy wording and the claims manual. The held-out claims in `data/evals/` are for checking the agent later and stay out of the queue.
+Everything is in `data/`, described in `data/README.md`: the claims queue, the policies, the customers, the handlers and the settings. Data governance's files are in `context/`: the plans, the claim rules, the glossary, the data dictionary, the reference data, the policy wording and the claims manual, each with its source system, owner and review date. The held-out claims in `data/evals/` are for checking the agent later and stay out of the queue.
 
 ## Not for now
 

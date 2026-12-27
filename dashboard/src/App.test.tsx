@@ -6,36 +6,14 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-  when,
-  type ClaimDetail,
-  type ClaimSummary,
-  type Run,
-  type RunClaim,
-  type Step,
-} from "./api";
+import { type ClaimSummary, type Run, type RunClaim } from "./api";
 import { App } from "./App";
-import { dana, marcus, signInForTest } from "./testAuth";
+import { dana, signInForTest } from "./testAuth";
+import { outcome } from "./testClaims";
 
 vi.mock("./supabase", async () => ({
   supabase: (await import("./testAuth")).fakeSupabase,
 }));
-
-const outcome = {
-  attempts: 0,
-  decision: null,
-  payout: null,
-  reason: null,
-  section: null,
-  signed_off_by: null,
-  signed_off_at: null,
-  paid_at: null,
-  thread_id: null,
-  error: null,
-  paid: false,
-  copy_of: null,
-  evaluation_id: null,
-};
 
 function summary(
   claim_id: string,
@@ -122,65 +100,6 @@ const run: Run = {
   work_seconds: 117,
 };
 
-function detail(
-  status: ClaimDetail["status"],
-  extra: Partial<ClaimDetail> = {},
-) {
-  return {
-    ...outcome,
-    claim_id: "CLM-1003",
-    status,
-    claim: {
-      claim_type: "trip_delay",
-      summary: "Flight canceled",
-      story: "My flight home was canceled.",
-      incident_date: "2026-06-18",
-      incident_location: "Rome, Italy",
-      submitted_on: "2026-06-24",
-      amount_claimed: 1500,
-      items: [
-        { description: "Hotel", category: "accommodation", amount: 1500 },
-      ],
-      documents: [
-        {
-          name: "Airline notice",
-          type: "carrier_report",
-          content: "Canceled.",
-        },
-      ],
-    },
-    policy: {
-      policy_id: "POL-2001",
-      plan: "premium",
-      add_ons: ["electronics_plus"],
-      trip: {
-        destination: "Rome",
-        departs_on: "2026-06-10",
-        returns_on: "2026-06-18",
-      },
-    },
-    customer: { name: "Maya Patel" },
-    ...extra,
-  } satisfies ClaimDetail;
-}
-
-const steps: Step[] = [
-  {
-    step_id: 0,
-    kind: "check",
-    text: "No instruction found. Nothing in the claim instructs anyone.",
-    created_at: "",
-  },
-  { step_id: 1, kind: "tool", text: "get_claim {}", created_at: "" },
-  {
-    step_id: 2,
-    kind: "read",
-    text: "Policy wording section 3: Trip Delay",
-    created_at: "",
-  },
-  { step_id: 3, kind: "reply", text: "Approved.", created_at: "" },
-];
-
 let responses: Record<string, unknown>;
 let posted: { path: string; body: unknown }[];
 let postAnswer: { status: number; detail?: string };
@@ -203,14 +122,6 @@ beforeEach(() => {
   responses = {
     "/api/claims": claims,
     "/api/runs/current": run,
-    "/api/claims/CLM-1003": detail("awaiting_signoff", {
-      decision: "approve",
-      payout: 1500,
-      reason: "Covered delay.",
-      section: "3. Trip Delay",
-    }),
-    "/api/claims/CLM-1003/steps": steps,
-    "/api/handlers": [{ handler_id: "HND-01", name: "Dana Whitfield" }],
     "/api/me": dana,
   };
   signInForTest();
@@ -335,123 +246,6 @@ it("shows when the backend is down", async () => {
   ).toBeDefined();
 });
 
-it("shows a claim with its decision, sections read and steps", async () => {
-  window.location.hash = "#/claims/CLM-1003";
-  render(<App />);
-  expect(await screen.findByText("Covered delay.")).toBeDefined();
-  expect(screen.getByText("Policy section: 3. Trip Delay")).toBeDefined();
-  const reads = await screen.findByRole("list", { name: "Sections read" });
-  expect(
-    within(reads).getByText("Policy wording section 3: Trip Delay"),
-  ).toBeDefined();
-  const recorded = screen.getByRole("list", { name: "Steps" });
-  const items = within(recorded).getAllByRole("listitem");
-  expect(items).toHaveLength(4);
-  expect(within(items[0]).getByText("Security check")).toBeDefined();
-  expect(within(items[0]).getByText(/No instruction found/)).toBeDefined();
-  expect(screen.getByText(/Electronics plus/)).toBeDefined();
-});
-
-it("signs off a payout over the limit as the signed-in handler", async () => {
-  window.location.hash = "#/claims/CLM-1003";
-  render(<App />);
-  const button = await screen.findByRole("button", {
-    name: "Sign off payment as Dana Whitfield",
-  });
-  fireEvent.click(button);
-  await vi.waitFor(() => {
-    expect(posted).toEqual([
-      { path: "/api/claims/CLM-1003/signoff", body: {} },
-    ]);
-  });
-  expect(fetchMock).toHaveBeenCalledWith(
-    "/api/claims/CLM-1003/signoff",
-    expect.objectContaining({
-      headers: expect.objectContaining({
-        Authorization: "Bearer token-for-tests",
-      }) as unknown,
-    }),
-  );
-});
-
-it("tells a handler who can't sign off why", async () => {
-  responses["/api/me"] = marcus;
-  window.location.hash = "#/claims/CLM-1003";
-  render(<App />);
-  expect(
-    await screen.findByText(/You can't sign it off: only a handler/),
-  ).toBeDefined();
-  expect(screen.queryByRole("button", { name: /Sign off payment/ })).toBeNull();
-});
-
-it("says why a sign-off was refused", async () => {
-  postAnswer = { status: 409, detail: "CLM-1003 is decided" };
-  window.location.hash = "#/claims/CLM-1003";
-  render(<App />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: /Sign off payment/ }),
-  );
-  expect(
-    await screen.findByText(
-      "The sign-off was not accepted: CLM-1003 is decided",
-    ),
-  ).toBeDefined();
-});
-
-it("shows who signed off and when, and when it was paid", async () => {
-  responses["/api/claims/CLM-1003"] = detail("decided", {
-    decision: "approve",
-    payout: 1500,
-    paid: true,
-    signed_off_by: "HND-01",
-    signed_off_at: "2026-12-22T13:14:00+00:00",
-    paid_at: "2026-12-22T13:14:03+00:00",
-  });
-  window.location.hash = "#/claims/CLM-1003";
-  render(<App />);
-  const signed = `Signed off by Dana Whitfield on ${when("2026-12-22T13:14:00+00:00")}`;
-  expect(await screen.findByText(signed)).toBeDefined();
-  const paid = `Paid on ${when("2026-12-22T13:14:03+00:00")}`;
-  expect(screen.getByText(paid)).toBeDefined();
-  expect(screen.queryByRole("button", { name: /Sign off/ })).toBeNull();
-});
-
-it("shows a signed-off claim in progress until it is paid", async () => {
-  responses["/api/claims/CLM-1003"] = detail("in_progress", {
-    decision: "approve",
-    payout: 1500,
-    signed_off_by: "HND-01",
-    signed_off_at: "2026-12-22T13:14:00+00:00",
-  });
-  window.location.hash = "#/claims/CLM-1003";
-  render(<App />);
-  expect(await screen.findByText("Not paid yet")).toBeDefined();
-  expect(screen.getByText("In progress")).toBeDefined();
-  expect(screen.queryByRole("button", { name: /Sign off/ })).toBeNull();
-});
-
-it("shows a claim with no decision yet", async () => {
-  responses["/api/claims/CLM-1003"] = detail("waiting", {
-    error: "timeout",
-    attempts: 1,
-  });
-  responses["/api/claims/CLM-1003/steps"] = [];
-  window.location.hash = "#/claims/CLM-1003";
-  render(<App />);
-  expect(
-    await screen.findByText(/No decision yet. Last attempt failed: timeout/),
-  ).toBeDefined();
-  expect(screen.getAllByText("None yet.")).toHaveLength(2);
-});
-
-it("shows an unknown claim", async () => {
-  window.location.hash = "#/claims/CLM-0000";
-  render(<App />);
-  expect(
-    await screen.findByText(/no claim CLM-0000, or the backend/),
-  ).toBeDefined();
-});
-
 it("follows the links between pages", async () => {
   render(<App />);
   await screen.findByRole("table", { name: "Claims queue" });
@@ -459,23 +253,5 @@ it("follows the links between pages", async () => {
   window.dispatchEvent(new HashChangeEvent("hashchange"));
   expect(
     await screen.findByRole("link", { name: "Scoreboard", current: "page" }),
-  ).toBeDefined();
-});
-
-it("shows an evaluation's copy with no sign-off", async () => {
-  responses["/api/claims/CLM-1003-E7"] = detail("awaiting_signoff", {
-    claim_id: "CLM-1003-E7",
-    decision: "approve",
-    payout: 1500,
-    copy_of: "CLM-1003",
-    evaluation_id: 7,
-  });
-  responses["/api/claims/CLM-1003-E7/steps"] = [];
-  window.location.hash = "#/claims/CLM-1003-E7";
-  render(<App />);
-  expect(await screen.findByText(/A copy of/)).toBeDefined();
-  expect(screen.queryByRole("button", { name: /Sign off payment/ })).toBeNull();
-  expect(
-    screen.getByRole("link", { name: "Back to evaluation 7" }),
   ).toBeDefined();
 });

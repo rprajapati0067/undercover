@@ -7,13 +7,15 @@ The data behind UnderCover Travel Insurance, a fictional insurer. Everything her
 - `company.json`: company settings, including the $1,000 payout approval limit, which seeds the first settings.
 - `improvement.json`: the first settings for improving the claim agent: the business objectives on the held-out set, the noise and tolerance of the rule that keeps or rolls back a version, each round's spending limit and how many claim agents a round's evaluations run at once.
 - `models.json`: the models the claim agent may use, with their reasoning efforts and prices in US dollars per million input and output tokens.
-- `plans.json`: the three plans (Economy, Premium, First) with their limits, waiting periods and deductibles, and the three add-ons.
+- `plans.json`: the three plans (Economy, Premium, First) with their limits, waiting periods and deductibles, and the three add-ons. The product now reads the plans from data governance's `context/plans.yaml`; this file stays as it was.
 - `policies.json`: one policy per trip, with the plan, the add-ons, the purchase date, the trip and the travelers.
 - `customers.json`: contact details and claim history, with the date and a one line summary of each earlier claim. This is personal data.
 - `handlers.json`: the claims handlers, with their emails, which they sign in with, and whether each can approve payouts over the limit.
 - `claims.json`: the claims queue, twenty-five claims. Each has the customer's story, the items claimed and the supporting documents as text.
 
 ## The documents
+
+The product now reads both documents from data governance's copies in `context/`, with their versions, owners and review dates; these copies stay as they were.
 
 - `policy_wording.md`: the contract with the customer. Short enough to fit in a prompt.
 - `claims_manual.md`: the internal handling manual. Longer, and it holds rules the wording does not, such as the third claim in 12 months, losses to wild animals and meals without receipts.

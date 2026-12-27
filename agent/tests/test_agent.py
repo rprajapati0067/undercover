@@ -87,9 +87,21 @@ def test_records_steps_sections_and_refusals(agent_backend, stub):
     main.run("CLM-1001", "thread-1", None, llm)
     check, *recorded = steps(agent_backend)
     assert check["kind"] == "check"
-    assert [s["kind"] for s in recorded] == ["tool", "read", "tool", "tool", "reply"]
+    kinds = ["tool", "lookup", "refusal", "refusal", "reply"]
+    assert [s["kind"] for s in recorded] == kinds
     assert recorded[0]["text"].startswith("get_claim")
-    assert recorded[1]["text"] == "Policy wording section 3: Trip Delay"
+    assert recorded[1]["text"] == "read_section: Policy wording section 3: Trip Delay"
+    assert recorded[1]["source"] == {
+        "looked_up": "Policy wording section 3: Trip Delay",
+        "files": [
+            {
+                "file": "policy_wording.md",
+                "system": "Published policy documents",
+                "owner": "Legal",
+                "reviewed": "2026-09-01",
+            }
+        ],
+    }
     assert "-> Refused: " in recorded[2]["text"]
     assert "No section 99 in the manual" in recorded[2]["text"]
     assert "Refused: there is no tool called pay_claim" in recorded[3]["text"]

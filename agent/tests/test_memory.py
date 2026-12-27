@@ -147,6 +147,7 @@ def test_memory_out_of_reach_leaves_the_decision_and_refuses_the_search(
     worked = agent_backend.get("/api/claims/CLM-1001").json()
     assert (worked["decision"], worked["paid"]) == ("approve", True)
     assert "Couldn't save CLM-1001 to memory" in caplog.text
-    [search] = [s for s in steps(agent_backend) if s["kind"] == "memory_search"]
+    [search] = [s for s in steps(agent_backend) if s["kind"] == "refusal"]
+    assert search["text"].startswith("search_memory")
     assert "Refused: Memory can't be reached" in search["text"]
     assert not [s for s in steps(agent_backend) if s["kind"] == "memory_save"]

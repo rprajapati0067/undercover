@@ -35,7 +35,7 @@ When the last phase is done, run `npm run check` and report the results.
 
 ## Rules
 
-- Add tests with each change. Tests never call a model, the judge or Supabase Auth; use stubs.
+- Add tests with each change. Tests never call a model, the judge, Supabase Auth, AWS or the Gateway; use stubs and stand-ins.
 - Outside a plan, commit each change once you have checked it.
 - Run `npm run check` before you hand work over.
 - Never use `git commit --no-verify`.
@@ -43,4 +43,4 @@ When the last phase is done, run `npm run check` and report the results.
 - Keep `docs/STATUS.md` up to date.
 - Never push.
 - Don't open `data/evals/` unless you're asked to.
-- Everything must work on Windows: write `package.json` scripts as `uv run` commands or `.mjs` files.
+- Everything must work on Windows: write `package.json` scripts as `uv run` commands or `.mjs` files. That covers everything `npm run dev` starts, the context layer included, `npm run build` and `npm run check`.

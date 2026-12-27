@@ -17,6 +17,17 @@ export interface Outcome {
   paid: boolean;
   copy_of: string | null;
   evaluation_id: number | null;
+  held_by_gateway: boolean;
+  calculation: Calculation | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  manual_version: string | null;
+}
+
+export interface Calculation {
+  calculation: { step: string; amount: number }[];
+  payout: number;
+  needs_sign_off: boolean;
 }
 
 export interface ClaimSummary extends Outcome {
@@ -59,10 +70,26 @@ export interface ClaimDetail extends Outcome {
   customer: { name: string };
 }
 
+export interface SourceFile {
+  file: string;
+  system: string;
+  owner: string;
+  reviewed: string;
+}
+
 export interface Step {
   step_id: number;
-  kind: "check" | "tool" | "read" | "reply" | "error";
+  kind:
+    | "check"
+    | "tool"
+    | "lookup"
+    | "memory_search"
+    | "memory_save"
+    | "refusal"
+    | "reply"
+    | "error";
   text: string;
+  source: { looked_up: string; files: SourceFile[] } | null;
   created_at: string;
 }
 
@@ -397,10 +424,21 @@ export const decisionLabels = {
 export const stepLabels = {
   check: "Security check",
   tool: "Tool",
-  read: "Read",
+  lookup: "Lookup",
+  memory_search: "Memory search",
+  memory_save: "Saved to memory",
+  refusal: "Refused",
   reply: "Reply",
   error: "Error",
 } as const;
+
+// A refusal by the Gateway itself, rather than by the app or the context layer
+export const GATEWAY_REFUSED = "The Gateway refused";
+
+export const stepLabel = (step: Step) =>
+  step.kind === "refusal" && step.text.startsWith(GATEWAY_REFUSED)
+    ? "Refused by the Gateway"
+    : stepLabels[step.kind];
 
 export const label = (text: string) => {
   const words = text.replaceAll("_", " ");

@@ -98,6 +98,7 @@ steps = Table(
     Column("claim_id", String, nullable=False),
     Column("kind", String, nullable=False),
     Column("text", Text, nullable=False),
+    Column("source", Text),  # a lookup's: what, and the files it came from
     Column("created_at", String, nullable=False, default=now),
 )
 

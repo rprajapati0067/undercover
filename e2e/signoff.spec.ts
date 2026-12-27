@@ -16,9 +16,36 @@ test("a sign-off on the dashboard pays the claim, then tells the agent", async (
     headers: agent,
     data: { run_id: null, thread_id: "CLM-1003-e2e" },
   });
+  await request.post("/api/claims/CLM-1003/steps", {
+    headers: agent,
+    data: {
+      kind: "lookup",
+      text: "read_section: Claims manual section 14: Records",
+      source: {
+        looked_up: "Claims manual section 14: Records",
+        files: [
+          {
+            file: "claims_manual.md",
+            system: "Claims operations handbook",
+            owner: "Claims operations",
+            reviewed: "2026-09-01",
+          },
+        ],
+      },
+    },
+  });
   await recordDecision(request, "CLM-1003", "approve", 1500);
   await page.goto("/#/claims/CLM-1003");
   await expect(page.getByText("Waiting for sign-off")).toBeVisible();
+  await expect(
+    page.getByText(/Decided by UnderCover Agent, version 1 on .* under the/),
+  ).toBeVisible();
+  await expect(page.getByRole("table", { name: "Calculation" })).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Looked up in claims_manual.md" })
+      .getByText("Claims manual section 14: Records"),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Sign off payment as Dana Whitfield" })
     .click();

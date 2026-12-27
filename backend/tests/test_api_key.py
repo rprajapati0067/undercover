@@ -6,7 +6,11 @@ from backend import auth
 from backend.main import app
 from conftest import AGENT, DANA
 
-AGENT_ROUTE = ("POST", "/api/claims/CLM-1001/steps", {"kind": "tool", "text": "x"})
+AGENT_ROUTE = (
+    "POST",
+    "/api/claims/CLM-1001/steps",
+    {"kind": "tool", "text": "x", "source": None},
+)
 GUARDS = {
     auth.agent_key: "key",
     auth.key_or_handler: "key or handler",

@@ -196,12 +196,12 @@ tbody tr:nth-child(odd) {
 }
 
 .status-in_progress,
-.step-read {
+.step-lookup {
   background: var(--marigold);
 }
 
 .status-awaiting_signoff,
-.step-reply {
+.step-refusal {
   background: var(--coral);
 }
 
@@ -270,6 +270,20 @@ tbody tr:nth-child(odd) {
   gap: 0.6rem;
   align-items: baseline;
   padding: 0.35rem 0;
+}
+
+.steps li.refusal {
+  border-left: 4px solid var(--coral);
+  padding-left: 0.5rem;
+}
+
+.sources {
+  list-style: none;
+  padding: 0;
+}
+
+.sources > li {
+  margin-bottom: 0.75rem;
 }
 
 .step-text {

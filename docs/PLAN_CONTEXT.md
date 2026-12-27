@@ -190,11 +190,11 @@ Five phases, one for each step of the brief, each committed when its criteria pa
 
 ### Phase 5: every step on the claim page
 
-- [ ] The app and `dashboard/src/api.ts` know the new step kinds, and a step carries its lookup's source
-- [ ] Vitest covers each kind of step, the Context used panel grouped by file with sources, a refusal labelled as the Gateway's, and the decision panel with its calculation
-- [ ] The end-to-end tests pass with the new decision record and panels
-- [ ] `docs/SPEC.md`, `docs/TECH_STACK.md` (with its Deployment section), `docs/PROCESS.md`, `docs/CODE_STANDARDS.md`, `docs/STATUS.md` and `data/README.md` describe the product as it now is
-- [ ] `npm run check` passes with `.env` moved aside
+- [x] The app and `dashboard/src/api.ts` know the new step kinds, and a step carries its lookup's source
+- [x] Vitest covers each kind of step, the Context used panel grouped by file with sources, a refusal labelled as the Gateway's, and the decision panel with its calculation
+- [x] The end-to-end tests pass with the new decision record and panels
+- [x] `docs/SPEC.md`, `docs/TECH_STACK.md` (with its Deployment section), `docs/PROCESS.md`, `docs/CODE_STANDARDS.md`, `docs/STATUS.md` and `data/README.md` describe the product as it now is
+- [x] `npm run check` passes with `.env` moved aside
 
 ### After Phase 5: the live runs
 

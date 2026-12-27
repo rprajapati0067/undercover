@@ -56,11 +56,22 @@ class Usage(BaseModel):
     seconds: float
 
 
+class SourceFile(BaseModel):
+    file: str
+    system: str
+    owner: str
+    reviewed: str
+
+
+class Source(BaseModel):
+    looked_up: str
+    files: list[SourceFile]
+
+
 class NewStep(BaseModel):
     kind: Literal[
         "check",
         "tool",
-        "read",
         "lookup",
         "memory_search",
         "memory_save",
@@ -69,6 +80,7 @@ class NewStep(BaseModel):
         "error",
     ]
     text: str
+    source: Source | None  # a lookup's, and none for any other step
 
 
 def find(db: Connection, claim_id: str) -> RowMapping:
@@ -129,9 +141,13 @@ def summary(row: RowMapping) -> dict[str, Any]:
     }
 
 
-def add(db: Connection, claim_id: str, kind: str, text: str) -> None:
+def add(
+    db: Connection, claim_id: str, kind: str, text: str, source: str | None = None
+) -> None:
     """Record a step on a claim."""
-    db.execute(insert(steps).values(claim_id=claim_id, kind=kind, text=text))
+    db.execute(
+        insert(steps).values(claim_id=claim_id, kind=kind, text=text, source=source)
+    )
 
 
 def change(db: Connection, claim_id: str, **values: Any) -> None:
@@ -387,18 +403,28 @@ def list_steps(claim_id: str, db: Db) -> list[dict[str, Any]]:
     """List the steps recorded on a claim, oldest first."""
     find(db, claim_id)
     rows = db.execute(
-        select(steps.c.step_id, steps.c.kind, steps.c.text, steps.c.created_at)
+        select(
+            steps.c.step_id,
+            steps.c.kind,
+            steps.c.text,
+            steps.c.source,
+            steps.c.created_at,
+        )
         .where(steps.c.claim_id == claim_id)
         .order_by(steps.c.step_id)
     ).mappings()
-    return [dict(row) for row in rows]
+    return [
+        dict(row) | {"source": json.loads(row["source"]) if row["source"] else None}
+        for row in rows
+    ]
 
 
 @router.post("/{claim_id}/steps", operation_id="add_step", dependencies=[AgentKey])
 def add_step(claim_id: str, body: NewStep, db: Db) -> dict[str, str]:
     """Record a step on a claim."""
     find(db, claim_id)
-    add(db, claim_id, body.kind, body.text)
+    source = body.source.model_dump_json() if body.source else None
+    add(db, claim_id, body.kind, body.text, source)
     return {"status": "recorded"}
 
 

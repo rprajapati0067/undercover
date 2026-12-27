@@ -45,7 +45,6 @@ RECURSION_LIMIT = 100
 PASSED_ON = (ModelRateLimitError, ModelTimeoutError)  # the dispatcher retries these
 AGENT_NAME = "UnderCover Agent"
 CHECK = "Security check"  # the maker of the check's referrals, outside the versions
-DOCUMENT_NAMES = {"wording": "Policy wording", "manual": "Claims manual"}
 
 
 def model(config: dict[str, Any]) -> ChatOpenAI:
@@ -86,9 +85,12 @@ def clock() -> float:
     return time.monotonic()
 
 
-def step(kind: str, text: str, claim_id: str) -> None:
-    """Record a step on a claim."""
-    call("POST", f"/api/claims/{claim_id}/steps", {"kind": kind, "text": text})
+def step(
+    kind: str, text: str, claim_id: str, source: dict[str, Any] | None = None
+) -> None:
+    """Record a step on a claim, with a lookup's source."""
+    body = {"kind": kind, "text": text, "source": source}
+    call("POST", f"/api/claims/{claim_id}/steps", body)
 
 
 def claim_text(claim_id: str) -> str:
@@ -128,14 +130,16 @@ def use_tool(
         content = f"Refused: there is no tool called {name}"
     except ValidationError as error:
         content = f"Refused: the tool's arguments are not valid. {error}"
-    if name == "search_memory":
+    shown = tools.shown_name(name, way)
+    if content.startswith("Refused"):
+        step("refusal", f"{shown} {json.dumps(args)} -> {content[:500]}", claim_id)
+    elif name == "search_memory":
         step("memory_search", f"Searched memory for {args}: {content}", claim_id)
-    elif name == "read_section" and not content.startswith("Refused"):
-        title = json.loads(content)["title"]
-        document = DOCUMENT_NAMES[args["document"]]
-        step("read", f"{document} section {args['number']}: {title}", claim_id)
+    elif tools.TARGETS.get(name) == tools.CONTEXT:
+        source = tools.lookup(name, args, json.loads(content))
+        step("lookup", f"{shown}: {source['looked_up']}", claim_id, source)
     else:
-        step("tool", f"{name} {json.dumps(args)} -> {content[:500]}", claim_id)
+        step("tool", f"{shown} {json.dumps(args)} -> {content[:500]}", claim_id)
     return content
 
 

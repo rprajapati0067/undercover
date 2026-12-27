@@ -188,6 +188,45 @@ def claim_tools(
     return [*found, search_memory]
 
 
+DOCUMENT_NAMES = {"wording": "Policy wording", "manual": "Claims manual"}
+
+
+def term(args: dict[str, Any], answer: dict[str, Any]) -> str:
+    """A term looked up, or one the glossary doesn't define."""
+    if "unknown_term" in answer:
+        return f'the term "{args["term"]}", which the glossary doesn\'t define'
+    return f'the term "{answer["term"]}"'
+
+
+LOOKED_UP: dict[str, Callable[[dict[str, Any], dict[str, Any]], str]] = {
+    "lookup_term": term,
+    "describe_fields": lambda args, _: (
+        f"the fields of a {args['record'].replace('_', ' ')}"
+    ),
+    "get_plan": lambda args, _: f"the {args['plan']} plan",
+    "get_claim_rules": lambda *_: "the claim rules",
+    "search_reference_data": lambda args, answer: (
+        f'reference data on "{args["query"]}": {len(answer["facts"])} found'
+    ),
+    "search_documents": lambda args, answer: (
+        f'the documents for "{args["query"]}": {len(answer["sections"])} sections'
+    ),
+    "read_section": lambda _, answer: (
+        f"{DOCUMENT_NAMES[answer['document']]} section {answer['number']}: "
+        f"{answer['title']}"
+    ),
+}  # what each lookup in the context layer looked up, in a few words
+
+
+def lookup(name: str, args: dict[str, Any], answer: dict[str, Any]) -> dict[str, Any]:
+    """A lookup's source: what was looked up, and each file it came from with the
+    file's system, owner and review date."""
+    parts = answer["sections"] if name == "search_documents" else [answer]
+    files = {p["file"]: {"file": p["file"]} | p["source"] for p in parts}
+    what = LOOKED_UP[name](args, answer)
+    return {"looked_up": what, "files": list(files.values())}
+
+
 def pay(claim_id: str, amount: float, way: ModuleType) -> dict[str, Any]:
     """Pay an approved claim through the route, as the graph does, never the model."""
     return json.loads(

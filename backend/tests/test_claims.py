@@ -221,7 +221,8 @@ def test_fail_only_from_in_progress(client):
 
 def test_steps(client):
     for text in ("first", "second"):
-        client.post("/api/claims/CLM-1001/steps", json={"kind": "tool", "text": text})
+        step = {"kind": "tool", "text": text, "source": None}
+        client.post("/api/claims/CLM-1001/steps", json=step)
     steps = client.get("/api/claims/CLM-1001/steps").json()
     assert [s["text"] for s in steps] == ["first", "second"]
 

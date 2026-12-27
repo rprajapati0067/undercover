@@ -4,9 +4,11 @@ import {
   label,
   money,
   postJson,
-  stepLabels,
+  stepLabel,
+  type Calculation,
   type ClaimDetail,
   type Handler,
+  type SourceFile,
   type Step,
   when,
 } from "./api";
@@ -65,6 +67,44 @@ function Payment({ claim }: Readonly<{ claim: ClaimDetail }>) {
   );
 }
 
+function CalculationTable({
+  calculation,
+}: Readonly<{ calculation: Calculation }>) {
+  return (
+    <table aria-label="Calculation">
+      <tbody>
+        {calculation.calculation.map((line, index) => (
+          <tr key={`${String(index)}-${line.step}`}>
+            <td>{line.step}</td>
+            <td className="number mono">{money(line.amount)}</td>
+          </tr>
+        ))}
+        <tr>
+          <th scope="row">Payout</th>
+          <td className="number mono">{money(calculation.payout)}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+function Record({ claim }: Readonly<{ claim: ClaimDetail }>) {
+  return (
+    <>
+      <p className="muted">Policy section: {claim.section}</p>
+      {claim.calculation && (
+        <CalculationTable calculation={claim.calculation} />
+      )}
+      {claim.decided_by && claim.decided_at && (
+        <p className="muted">
+          Decided by {claim.decided_by} on {when(claim.decided_at)}, under the
+          claims manual version {claim.manual_version}
+        </p>
+      )}
+    </>
+  );
+}
+
 function Decision({
   claim,
   onSignedOff,
@@ -89,12 +129,63 @@ function Decision({
         )}
       </p>
       <p>{claim.reason}</p>
-      <p className="muted">Policy section: {claim.section}</p>
+      <Record claim={claim} />
       {claim.decision === "approve" && <Payment claim={claim} />}
+      {claim.status === "awaiting_signoff" && (
+        <p className="notice">
+          {claim.held_by_gateway
+            ? "The Gateway refused this payment, so it waits for a handler's sign-off."
+            : "This payout is over the approval limit, so it waits for a handler's sign-off."}
+        </p>
+      )}
       {claim.status === "awaiting_signoff" && claim.evaluation_id === null && (
         <SignOff claimId={claim.claim_id} onDone={onSignedOff} />
       )}
     </>
+  );
+}
+
+interface FileUsed extends SourceFile {
+  lookedUp: string[];
+}
+
+// Everything looked up in the context layer, once each, grouped by file
+function filesUsed(steps: Step[]): FileUsed[] {
+  const byFile = new Map<string, FileUsed>();
+  for (const step of steps) {
+    for (const file of step.source?.files ?? []) {
+      const used = byFile.get(file.file) ?? { ...file, lookedUp: [] };
+      const what = step.source?.looked_up ?? "";
+      if (!used.lookedUp.includes(what)) used.lookedUp.push(what);
+      byFile.set(file.file, used);
+    }
+  }
+  return [...byFile.values()];
+}
+
+function ContextUsed({ steps }: Readonly<{ steps: Step[] }>) {
+  const files = filesUsed(steps);
+  return (
+    <section className="panel" aria-labelledby="context-heading">
+      <h2 id="context-heading">Context used</h2>
+      {files.length === 0 && <p className="muted">None yet.</p>}
+      <ul className="sources" aria-labelledby="context-heading">
+        {files.map((file) => (
+          <li key={file.file}>
+            <strong className="mono">{file.file}</strong>
+            <p className="muted">
+              From {file.system}, owned by {file.owner}, reviewed{" "}
+              {file.reviewed}
+            </p>
+            <ul aria-label={`Looked up in ${file.file}`}>
+              {file.lookedUp.map((what) => (
+                <li key={what}>{what}</li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -158,7 +249,6 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
         <p className="muted">Loading {claimId}…</p>
       </>
     );
-  const reads = steps.data?.filter((s) => s.kind === "read") ?? [];
   return (
     <div className="claim">
       <PageHeader
@@ -199,24 +289,17 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
           <ClaimFacts claim={claim.data} />
         </div>
         <div>
-          <section className="panel" aria-labelledby="reads-heading">
-            <h2 id="reads-heading">Sections read</h2>
-            {reads.length === 0 && <p className="muted">None yet.</p>}
-            <ul aria-labelledby="reads-heading">
-              {reads.map((s) => (
-                <li key={s.step_id}>{s.text}</li>
-              ))}
-            </ul>
-          </section>
+          <ContextUsed steps={steps.data ?? []} />
           <section className="panel" aria-labelledby="steps-heading">
             <h2 id="steps-heading">Steps</h2>
             {steps.data?.length === 0 && <p className="muted">None yet.</p>}
             <ol className="steps" aria-labelledby="steps-heading">
               {steps.data?.map((s) => (
-                <li key={s.step_id}>
-                  <span className={`pill step-${s.kind}`}>
-                    {stepLabels[s.kind]}
-                  </span>
+                <li
+                  key={s.step_id}
+                  className={s.kind === "refusal" ? "refusal" : undefined}
+                >
+                  <span className={`pill step-${s.kind}`}>{stepLabel(s)}</span>
                   <span className="step-text">{s.text}</span>
                 </li>
               ))}
