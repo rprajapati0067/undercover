@@ -8,7 +8,7 @@ from langchain_core.messages import AIMessage
 from langgraph.store.base import BaseStore, SearchItem
 
 from agent import direct, main, memory, tools
-from conftest import StubModel, approval, ask, create_run, screening
+from conftest import DANA, StubModel, approval, ask, create_run, screening
 
 CUSTOMER = "CUS-3001"
 OFFLINE = EndpointConnectionError(endpoint_url="https://bedrock-agentcore.example")
@@ -72,7 +72,7 @@ def test_a_decision_saves_the_claim_and_the_decision(agent_backend, standin, stu
     assert worked["incident_location"] in claim[2].content
     assert worked["story"] not in claim[2].content
     assert "approve, payout $420.00" in decision[2].content
-    assert steps(agent_backend)[-2]["kind"] == "memory_save"
+    assert steps(agent_backend)[-1]["kind"] == "memory_save"  # last, after the payment
 
 
 def test_nothing_is_saved_for_a_claim_the_check_referred(
@@ -151,3 +151,18 @@ def test_memory_out_of_reach_leaves_the_decision_and_refuses_the_search(
     assert search["text"].startswith("search_memory")
     assert "Refused: Memory can't be reached" in search["text"]
     assert not [s for s in steps(agent_backend) if s["kind"] == "memory_save"]
+
+
+def test_a_claim_signed_off_is_saved_once_when_its_work_ends(
+    agent_backend, standin, stub
+):
+    start(agent_backend)
+    main.run("CLM-1001", "CLM-1001-t", None, stub(*approval(1500.0), "Approved."))
+    assert main.paused("CLM-1001", stub()) is True
+    assert standin.events == []  # nothing saved before the sign-off
+    agent_backend.post("/api/claims/CLM-1001/signoff", headers=DANA)
+    main.carry_on("CLM-1001", None, stub(), current=True)
+    assert [key for _, key, _ in standin.events] == ["claim", "decision"]
+    assert main.paused("CLM-1001", stub()) is False
+    main.carry_on("CLM-1001", None, stub(), current=True)  # a second resume
+    assert len(standin.events) == 2

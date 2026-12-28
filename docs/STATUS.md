@@ -2,7 +2,14 @@
 
 The harness (`docs/PLAN_HARNESS.md`) and durable state (`docs/PLAN_DURABLE.md`) are built. The swarm (`docs/PLAN_SWARM.md`) is built: a dispatcher works the queue with up to 25 claim agents at once, started from the dashboard, and evaluations score the agent on copies of labelled claims on a scoreboard. Phases 1 to 5 are done. Phase 6's live runs were done at 3 and 5 claim agents at once. The N=25 runs are on hold because OpenRouter limits this account to 20 requests a minute. The Langfuse tag check waits for a new dispatch, because the fix that gives each claim its own trace came after the last one.
 
-## In progress: the context layer, memory and the Gateway (`docs/PLAN_CONTEXT.md`)
+## In progress: sending claims back and the agent on AgentCore Runtime (`docs/PLAN_RUNTIME.md`)
+
+- Phase 1 is built: the claim graph pauses with `interrupt()` on every approval that waits for a sign-off, a payout over the limit or a payment the Gateway refused, and only there: an evaluation's copy goes straight to the end of its work instead. Saving to memory is now the last node, so a paused claim is saved once, after its sign-off. The agent's `resume_claim` refuses a claim whose thread has no interrupt waiting (`main.paused`), and a resume works on the current version of the configuration (`GET /api/configurations/current`). A sign-off changes the claim only while it waits for one (`change_while` in `backend/claims.py`), so of two answers at the same moment only one goes through. Lab 1's move of `runtime/` and `agentcore/` to the root is committed with this phase. Its live check, a real claim paused and signed off, comes with the live runs at the end.
+
+## Built last: the context layer, memory and the Gateway (`docs/PLAN_CONTEXT.md`)
+
+Its live runs are folded into `docs/PLAN_RUNTIME.md`'s.
+
 
 - Phase 1 is built: the model's tools are in `agent/tools.py` and take one of two routes. With `UNDERCOVER_GATEWAY_URL` set, they and the payment go through the AgentCore Gateway as MCP tools (`agent/gateway.py`, signed for AWS with the AWS CLI's credentials); otherwise straight to the app with the key (`agent/direct.py`). `agent/mcp_call.py` makes each MCP call on an event loop of its own. The tools fill in the claim, its policy and its customer, so `get_claim`, `get_policy`, `get_claim_history` and `calculate_payout` take no id from the model. A call the Gateway refuses is recorded as a `refusal` step; a payment it refuses holds the claim for a handler's sign-off (`POST /api/claims/{id}/hold`). The security check reads the same text as `get_claim`. The agent's client reads `UNDERCOVER_API` for the app's address. `list_sections` is no longer one of the model's tools.
 - Phase 2 is built: the context layer (`context/server.py`), an MCP server over data governance's seven files with seven read-only tools (`lookup_term`, `describe_fields`, `get_plan`, `get_claim_rules`, `search_reference_data`, `search_documents`, `read_section`), each answer naming its file and the file's source. `uv run -m context` serves it at `http://127.0.0.1:8006/mcp`, and `npm run dev` starts it; on Lambda, `context.server.handler` builds a fresh server for each request. Seeding loads the plans from `context/plans.yaml` and the two documents, with their versions, into a new `documents` table. The app no longer serves the documents, and its agent API document has six operations. `npm run check` imports `context.server` with only the `context` group. The Supabase database needs `npm run seed` for the new table and column; until then the dashboard can't read claims there.
@@ -110,6 +117,8 @@ The agent and the backend share `UNDERCOVER_API_KEY` in `.env`. The agent and th
 - The queue was the same before and after both evaluations.
 
 ## Known issues
+
+- When the sign-off's call to the agent fails or times out, the sign-off and the payment stand and a warning is logged, but the agent never finishes the claim's paused work, so the claim isn't saved to memory.
 
 - Three times on 26 December a check run stopped and waited: once in the end-to-end tests, twice as pytest finished. Twelve runs straight after, including a full `npm run check`, passed in under a minute, and the cause wasn't found. If `npm run check` sits for more than a few minutes, stop it and run it again.
 

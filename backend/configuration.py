@@ -127,6 +127,19 @@ def get_claim_configuration(claim_id: str, db: Db) -> dict[str, Any]:
     }
 
 
+@router.get(
+    "/configurations/current",
+    operation_id="get_current_configuration",
+    dependencies=[AgentKey],
+)
+def get_current_configuration(db: Db) -> dict[str, Any]:
+    """Get the current version of the configuration, to resume a claim with."""
+    config = effective(configuration(db, current_version(db)))
+    return {
+        k: config[k] for k in ("version", "instructions", "model", "reasoning_effort")
+    }
+
+
 @router.get("/settings", operation_id="get_settings", dependencies=[KeyOrHandler])
 def get_settings(db: Db) -> dict[str, Any]:
     """Get the platform's settings and the models the claim agent may use."""

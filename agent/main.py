@@ -5,6 +5,7 @@ import json
 import os
 import time
 import uuid
+from collections.abc import Callable
 from types import ModuleType
 from typing import Annotated, Any, TypedDict, cast
 
@@ -69,8 +70,11 @@ def check_model() -> ChatOpenAI:
     return model({"model": check.CHECK_MODEL, "reasoning_effort": check.CHECK_EFFORT})
 
 
-def configuration(claim_id: str) -> dict[str, Any]:
-    """The version of the configuration to work a claim with: its run's, or current."""
+def configuration(claim_id: str, current: bool) -> dict[str, Any]:
+    """The version of the configuration to work a claim with: its run's or the
+    current one, or always the current one for a claim resumed outside any run."""
+    if current:
+        return call("GET", "/api/configurations/current")
     return call("GET", f"/api/claims/{claim_id}/configuration")
 
 
@@ -163,17 +167,32 @@ def after_agent(state: ClaimState) -> str:
 
 
 def after_outcome(state: ClaimState) -> str:
-    """Pay an approval, after a sign-off when the backend asks for one."""
+    """Pay an approval, or wait for a sign-off when the backend asks for one."""
     if state["decision"] != "approve":
-        return END
+        return "remember"
     if state["status"] == "awaiting_signoff":
         return "signoff"
-    return "pay" if state["status"] == "in_progress" else END
+    return "pay" if state["status"] == "in_progress" else "remember"
 
 
 def after_pay(state: ClaimState) -> str:
     """Wait for a sign-off when the Gateway refused the payment, else finish."""
-    return "signoff" if state["status"] == "awaiting_signoff" else END
+    return "signoff" if state["status"] == "awaiting_signoff" else "remember"
+
+
+Route = Callable[[ClaimState], str]
+
+
+def for_a_copy(route: Route) -> Route:
+    """An evaluation's copy never waits for a sign-off: nobody signs off a copy."""
+    return lambda state: "remember" if route(state) == "signoff" else route(state)
+
+
+def routes(copy: bool) -> tuple[Route, Route]:
+    """Where the work goes after the outcome and after a payment."""
+    if copy:
+        return for_a_copy(after_outcome), for_a_copy(after_pay)
+    return after_outcome, after_pay
 
 
 def screen_claim(
@@ -234,6 +253,35 @@ def remember_claim(claim_id: str, store: BaseStore) -> None:
     saved = memory.save(store, call("GET", f"/api/claims/{claim_id}"))
     if saved:
         step("memory_save", "Saved to memory: " + " ".join(saved), claim_id)
+
+
+def assemble(nodes: dict[str, Any], copy: bool) -> CompiledStateGraph:
+    """Wire the claim agent's nodes into its graph, saving progress after each step."""
+    builder = StateGraph(ClaimState)
+    model_retry = RetryPolicy(
+        initial_interval=RETRY_DELAY,
+        max_attempts=MODEL_ATTEMPTS,
+        jitter=False,
+        retry_on=Exception,
+    )
+    backend_retry = RetryPolicy(
+        initial_interval=RETRY_DELAY, jitter=False, retry_on=httpx.TransportError
+    )
+    retries = {"agent": model_retry, "tools": backend_retry}
+    for name, node in nodes.items():
+        builder.add_node(name, node, retry_policy=retries.get(name))
+    builder.add_edge(START, "check")
+    builder.add_conditional_edges("check", after_check, ["agent", END])
+    builder.add_conditional_edges("agent", after_agent, ["tools", "outcome"])
+    builder.add_edge("tools", "agent")
+    after_outcome_, after_pay_ = routes(copy)
+    builder.add_conditional_edges(
+        "outcome", after_outcome_, ["signoff", "pay", "remember"]
+    )
+    builder.add_conditional_edges("pay", after_pay_, ["signoff", "remember"])
+    builder.add_edge("signoff", "remember")
+    builder.add_edge("remember", END)
+    return builder.compile(checkpointer=checkpointer())
 
 
 def graph(
@@ -313,46 +361,23 @@ def graph(
         """Pay the approved payout through the route."""
         return pay_claim(claim_id, state["payout"], way)
 
-    builder = StateGraph(ClaimState)
-    builder.add_node("check", check_claim)
-    builder.add_node(
-        "agent",
-        agent,
-        retry_policy=RetryPolicy(
-            initial_interval=RETRY_DELAY,
-            max_attempts=MODEL_ATTEMPTS,
-            jitter=False,
-            retry_on=Exception,
-        ),
-    )
-    builder.add_node(
-        "tools",
-        run_tools,
-        retry_policy=RetryPolicy(
-            initial_interval=RETRY_DELAY, jitter=False, retry_on=httpx.TransportError
-        ),
-    )
-    builder.add_node("outcome", outcome)
-    builder.add_node("remember", remember)
-    builder.add_node("signoff", signoff)
-    builder.add_node("pay", pay)
-
-    builder.add_edge(START, "check")
-    builder.add_conditional_edges("check", after_check, ["agent", END])
-    builder.add_conditional_edges("agent", after_agent, ["tools", "outcome"])
-    builder.add_edge("tools", "agent")
-    builder.add_edge("outcome", "remember")
-    builder.add_conditional_edges("remember", after_outcome, ["signoff", "pay", END])
-    builder.add_edge("signoff", END)
-    builder.add_conditional_edges("pay", after_pay, ["signoff", END])
-    return builder.compile(checkpointer=checkpointer())
+    nodes = {
+        "check": check_claim,
+        "agent": agent,
+        "tools": run_tools,
+        "outcome": outcome,
+        "remember": remember,
+        "signoff": signoff,
+        "pay": pay,
+    }
+    return assemble(nodes, copy=found["evaluation_id"] is not None)
 
 
 def build(
-    claim_id: str, run_id: int | None, llm: BaseChatModel | None
+    claim_id: str, run_id: int | None, llm: BaseChatModel | None, current: bool = False
 ) -> CompiledStateGraph:
     """The claim agent's graph for a claim, from the version it's worked with."""
-    config = configuration(claim_id)
+    config = configuration(claim_id, current)
     llm = llm or model(config)
     return graph(claim_id, llm, run_id, config, check_model())
 
@@ -423,13 +448,10 @@ def failed(claim_id: str, error: str) -> str:
 
 
 def outcome(claim_id: str) -> str:
-    """Report a claim the agent has finished with, or count it as a failure. An
-    evaluation's copy held for sign-off counts as finished and its thread is cleared."""
+    """Report a claim the agent has finished with, or count it as a failure."""
     claim = call("GET", f"/api/claims/{claim_id}")
     if claim["status"] == "in_progress" and claim["decision"] is None:
         return failed(claim_id, "Finished without recording a decision")
-    if claim["evaluation_id"] and claim["status"] == "awaiting_signoff":
-        checkpointer().delete_thread(claim["thread_id"])  # nobody signs off a copy
     return report(claim)
 
 
@@ -438,17 +460,30 @@ def error_text(error: BaseException) -> str:
     return f"{type(error).__name__}: {error}"[:300]
 
 
+def paused(claim_id: str, llm: BaseChatModel | None = None) -> bool:
+    """Whether a claim's thread has an interrupt waiting for a handler's answer."""
+    thread_id = call("GET", f"/api/claims/{claim_id}")["thread_id"]
+    if thread_id is None:
+        return False
+    agent = build(claim_id, None, llm, current=True)
+    return bool(agent.get_state({"configurable": {"thread_id": thread_id}}).interrupts)
+
+
 def carry_on(
-    claim_id: str, run_id: int | None, llm: BaseChatModel | None = None
+    claim_id: str,
+    run_id: int | None,
+    llm: BaseChatModel | None = None,
+    current: bool = False,
 ) -> str:
     """Carry a claim on from its saved thread: after a stop, or after a sign-off,
-    which has paid the claim, so the agent only finishes its paused work."""
+    which has paid the claim, so the agent only finishes its paused work. A claim
+    resumed outside any run is worked on the current version."""
     claim = call("GET", f"/api/claims/{claim_id}")
     signed_off = claim["signed_off_by"] is not None
     if claim["status"] != "in_progress" and not signed_off:
         return report(claim)
     thread_id = claim["thread_id"]
-    agent = build(claim_id, run_id, llm)
+    agent = build(claim_id, run_id, llm, current)
     state = agent.get_state({"configurable": {"thread_id": thread_id}})
     if signed_off and not state.interrupts:
         return report(claim)  # already finished

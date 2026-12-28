@@ -3,8 +3,10 @@ from pathlib import Path
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 
+from backend import claims as claims_module
 from backend.db import answers, claims, engine
 from conftest import DANA, MAKER, MARCUS, record_decision
 
@@ -361,3 +363,19 @@ def test_a_decline_and_a_check_referral_hold_no_calculation(client, new_run):
     done = client.post(f"/api/claims/{referred}/decision", json=check).json()
     assert (done["decision"], done["decided_by"]) == ("refer", "Security check")
     assert done["manual_version"] == "2026.2"
+
+
+def test_of_a_sign_off_and_another_change_at_once_only_one_goes_through(
+    client, new_run
+):
+    start(client, "CLM-1001", new_run())
+    decide(client, "CLM-1001", payout=1500.0)
+    with engine().begin() as db:  # what a sign-off at the same moment saw
+        claims_module.change_while(db, "CLM-1001", "awaiting_signoff", status="decided")
+    late = client.post("/api/claims/CLM-1001/signoff", headers=DANA)
+    assert late.status_code == 409
+    with engine().begin() as db, pytest.raises(HTTPException) as error:
+        claims_module.change_while(db, "CLM-1001", "awaiting_signoff", paid=True)
+    assert error.value.status_code == 409
+    claim = client.get("/api/claims/CLM-1001").json()
+    assert (claim["paid"], claim["signed_off_by"]) == (False, None)

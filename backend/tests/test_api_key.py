@@ -21,7 +21,7 @@ EXPECTED = {
     "key": {
         "start_claim", "record_decision", "pay_claim", "calculate_payout",
         "fail_claim", "hold_for_signoff", "add_step", "record_usage",
-        "get_claim_configuration",
+        "get_claim_configuration", "get_current_configuration",
         "get_policy", "get_claim_history", "create_run", "stop_runs",
         "take_run_claims", "finish_run", "may_start_claim", "create_round",
         "get_round", "read_results", "set_round_stage", "record_proposal",

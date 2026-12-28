@@ -155,6 +155,18 @@ def change(db: Connection, claim_id: str, **values: Any) -> None:
     db.execute(update(claims).where(claims.c.claim_id == claim_id).values(**values))
 
 
+def change_while(db: Connection, claim_id: str, only_while: str, **values: Any) -> None:
+    """Update a claim's columns only while it has the given status, or 409, so of two
+    requests at the same moment only one goes through."""
+    changed = db.execute(
+        update(claims)
+        .where(claims.c.claim_id == claim_id, claims.c.status == only_while)
+        .values(**values)
+    ).rowcount
+    if changed == 0:
+        raise HTTPException(409, f"{claim_id} is no longer {only_while}")
+
+
 def fail(db: Connection, row: RowMapping, error: str) -> str:
     """Count a failed attempt: back to the queue, or to a handler the second time."""
     attempts = row["attempts"] + 1
@@ -359,9 +371,10 @@ def sign_off(
         raise HTTPException(409, f"{claim_id} is an evaluation's copy: no sign-off")
     expect_status(row, "awaiting_signoff")
     signed_off = now()
-    change(
+    change_while(
         db,
         claim_id,
+        "awaiting_signoff",
         status="decided",
         signed_off_by=handler["handler_id"],
         signed_off_at=signed_off,

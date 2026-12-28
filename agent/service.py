@@ -17,7 +17,7 @@ from agent import improver_api as rounds
 from agent.backend_api import BackendError, call
 from agent.checkpoint import checkpointer
 from agent.dispatcher import dispatch, resuming
-from agent.main import carry_on
+from agent.main import carry_on, paused
 
 MAX_AGENTS = 25
 BACKEND_WAIT = 60  # seconds to wait for the backend when both start together
@@ -76,7 +76,7 @@ def carry_on_traced(claim_id: str) -> None:
     """Carry a claim on, tracing it in Langfuse; a dispatch skips it meanwhile."""
     resuming.add(claim_id)
     try:
-        print(carry_on(claim_id, None), flush=True)
+        print(carry_on(claim_id, None, current=True), flush=True)
     finally:
         resuming.discard(claim_id)
     tracing.flush()
@@ -144,7 +144,9 @@ def start_evaluation(
 
 @app.post("/api/claims/{claim_id}/resume", operation_id="resume_claim", status_code=202)
 def resume_claim(claim_id: str, background: BackgroundTasks) -> dict[str, str]:
-    """Carry a signed-off claim on from where the agent stopped, in the background."""
+    """Resume a paused claim with the handler's answer, in the background."""
+    if not paused(claim_id):
+        raise HTTPException(409, f"{claim_id} isn't paused for a handler's answer")
     background.add_task(carry_on_traced, claim_id)
     return {"status": "accepted"}
 

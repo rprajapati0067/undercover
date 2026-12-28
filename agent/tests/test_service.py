@@ -32,10 +32,23 @@ def test_the_service_picks_a_signed_off_claim_back_up(agent_backend, stub, monke
     assert not any(t.startswith("Paid") for t in texts)
 
 
+def test_the_service_refuses_to_resume_a_claim_that_isnt_paused(
+    agent_backend, stub, monkeypatch
+):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    with TestClient(service.app) as agent:
+        waiting = agent.post("/api/claims/CLM-1003/resume")  # never worked
+        held(agent_backend, "CLM-1003", stub)
+        agent.post("/api/claims/CLM-1003/resume")
+        finished = agent.post("/api/claims/CLM-1003/resume")  # already resumed
+    assert waiting.status_code == finished.status_code == 409
+    assert waiting.json()["detail"] == "CLM-1003 isn't paused for a handler's answer"
+
+
 def test_a_claim_is_marked_as_resuming_while_the_service_carries_it_on(monkeypatch):
     seen = []
 
-    def carry_on(claim_id, run_id):
+    def carry_on(claim_id, run_id, current):
         seen.append(set(dispatcher.resuming))
         return f"{claim_id}: done"
 

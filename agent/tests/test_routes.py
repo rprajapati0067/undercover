@@ -115,6 +115,7 @@ def test_a_payment_the_gateway_refuses_waits_for_a_sign_off(gateway, stub):
         True,
     )
     assert steps(client)[-1]["kind"] == "refusal"
+    assert main.paused("CLM-1001", llm) is True  # paused, its place saved
     signed = client.post("/api/claims/CLM-1001/signoff", headers=DANA).json()
     assert (signed["status"], signed["paid"]) == ("decided", True)
     assert main.carry_on("CLM-1001", None, llm).startswith("CLM-1001: approve")

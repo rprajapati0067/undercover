@@ -281,10 +281,11 @@ def test_the_model_comes_from_the_version(monkeypatch):
 
 
 def test_the_claim_agent_works_from_its_runs_version(agent_backend, stub):
-    config = main.configuration("CLM-1001")
+    config = main.configuration("CLM-1001", current=False)
     assert (config["version"], config["model"]) == (1, "openai/gpt-6-luna")
     assert "UnderCover" in config["instructions"]
     assert set(config) == {"version", "instructions", "model", "reasoning_effort"}
+    assert main.configuration("CLM-1001", current=True) == config
 
 
 def test_a_malformed_tool_call_goes_back_to_the_model(agent_backend, stub):

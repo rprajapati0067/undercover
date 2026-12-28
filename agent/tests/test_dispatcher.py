@@ -3,10 +3,9 @@ import time
 
 import pytest
 from langchain_core.exceptions import ModelRateLimitError
-from langchain_core.runnables import RunnableConfig
 from sqlalchemy import update
 
-from agent import checkpoint, dispatcher, main
+from agent import dispatcher, main
 from backend.db import claims, engine
 from conftest import DANA, approval, ask, create_run
 
@@ -192,9 +191,7 @@ def test_an_evaluation_works_its_copies_and_leaves_the_queue_alone(no_waits, stu
     assert scored["status"] == "finished"
     held = scored["claims"][0]
     assert (held["decision"], held["status"]) == ("approve", "awaiting_signoff")
-    copy = claim(no_waits, held["claim_id"])
-    config = RunnableConfig(configurable={"thread_id": copy["thread_id"]})
-    assert checkpoint.checkpointer().get_tuple(config) is None
+    assert main.paused(held["claim_id"], stub()) is False  # nobody signs off a copy
     signoff = no_waits.post(f"/api/claims/{held['claim_id']}/signoff", headers=DANA)
     assert signoff.status_code == 409
     assert [c["decision"] for c in scored["claims"][1:]] == ["decline"] * 4
