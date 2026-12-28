@@ -37,6 +37,7 @@ const evaluationRun = {
   reasoning_effort: "low",
   started_at: "2026-12-24T10:00:00+00:00",
   finished_at: "2026-12-24T10:01:35+00:00",
+  stop_reason: null,
 } as const;
 
 const evaluation: Evaluation = {

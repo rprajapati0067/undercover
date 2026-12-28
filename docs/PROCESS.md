@@ -6,7 +6,7 @@
 
 - Python: ruff (lint and format), pyright, pytest with 80% coverage, and imports, each in a temporary environment, of the backend with only the `server` group installed, of the context layer with only the `context` group, and of `runtime.main` with only the `runtime` group
 - TypeScript: ESLint, Prettier, tsc, and vitest with 80% coverage
-- Playwright end-to-end tests, with a stand-in for the agent's AgentCore app on port 8003 and one for Supabase Auth and the judge on port 8004
+- Playwright end-to-end tests, with a stand-in for the agent's AgentCore app on port 8003, which finishes each run it's given through the app and one for Supabase Auth and the judge on port 8004
 
 `npm run check` never reads `.env`: it needs no Supabase, Langfuse or OpenRouter, and runs on SQLite, stub models and a stub judge. The tests sign tokens with a key of their own and never call Supabase Auth, and give the backend an API key of their own.
 

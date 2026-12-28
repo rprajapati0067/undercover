@@ -1,15 +1,16 @@
 """Runs of the agent: dispatches over the queue and evaluations on labelled claims."""
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, func, insert, select, update
 
+from backend import agent_service
 from backend.agent_service import MAX_AGENTS
-from backend.auth import AgentKey, HandlerOnly
+from backend.auth import AgentKey, HandlerOnly, SignedIn
 from backend.configuration import configuration, current_version, effective
 from backend.db import (
     Db,
@@ -18,18 +19,15 @@ from backend.db import (
     held_out_claims,
     instant,
     now,
-    rounds,
     run_claims,
     runs,
     usage,
 )
 from backend.grading import grade_evaluation
+from backend.work import QUIET, claim_the_slot, stop_run
 
-WAITING = ("change_waiting", "recipe_waiting")  # rounds a restart leaves open
 router = APIRouter(prefix="/api/runs")
-QUIET = timedelta(
-    minutes=5
-)  # work the app hasn't heard about for this long has stopped
+starts = APIRouter(prefix="/api")
 
 
 class NewRun(BaseModel):
@@ -39,6 +37,19 @@ class NewRun(BaseModel):
     tiny: bool
     version: int | None  # None for the current version
     round_id: int | None  # an improvement round's evaluation
+
+
+class StartDispatch(BaseModel):
+    concurrency: int = Field(ge=1, le=MAX_AGENTS)
+
+
+class StartEvaluation(StartDispatch):
+    set_name: Literal["evaluation", "held_out"]
+    tiny: bool
+
+
+class Failed(BaseModel):
+    reason: str = Field(min_length=1)
 
 
 def find_run(db: Connection, run_id: int) -> dict[str, Any]:
@@ -202,14 +213,10 @@ def copy_claims(db: Connection, run_id: int, set_name: str, tiny: bool) -> None:
         )
 
 
-@router.post("", operation_id="create_run", dependencies=[AgentKey])
-def create_run(body: NewRun, db: Db) -> dict[str, Any]:
-    """Create a dispatch, or an evaluation with its copies, unless one is running."""
+def new_run(db: Connection, body: NewRun) -> int:
+    """Create a dispatch, or an evaluation with its copies, once the slot is taken."""
     if (body.kind == "evaluation") != (body.set_name is not None):
         raise HTTPException(422, "An evaluation, and only an evaluation, has a set")
-    running = db.execute(select(runs.c.run_id).where(runs.c.status == "running"))
-    if running.first():
-        raise HTTPException(409, "A dispatch or evaluation is already running")
     config = effective(configuration(db, body.version or current_version(db)))
     values = body.model_dump() | {
         k: config[k] for k in ("version", "model", "reasoning_effort")
@@ -219,19 +226,49 @@ def create_run(body: NewRun, db: Db) -> dict[str, Any]:
     ).scalar_one()
     if body.set_name:
         copy_claims(db, run_id, body.set_name, body.tiny)
-    return show(db, run_id)
+    return run_id
 
 
-@router.post("/stop", operation_id="stop_runs", dependencies=[AgentKey])
-def stop_runs(db: Db) -> dict[str, str]:
-    """Mark every run still running as stopped, and every round still working."""
-    db.execute(update(runs).where(runs.c.status == "running").values(status="stopped"))
-    db.execute(
-        update(rounds)
-        .where(rounds.c.status == "open", rounds.c.stage.not_in(WAITING))
-        .values(status="stopped", stage="stopped", progress=None, finished_at=now())
+@router.post("", operation_id="create_run", dependencies=[AgentKey])
+def create_run(body: NewRun, db: Db) -> dict[str, Any]:
+    """Create one of a round's evaluations, unless other work is going."""
+    claim_the_slot(db, own_round=body.round_id)
+    return show(db, new_run(db, body))
+
+
+def start_run(db: Connection, body: NewRun) -> dict[str, Any]:
+    """Create a run unless other work is going, then ask the agent to work it; a run
+    the agent didn't take is stopped with the reason."""
+    claim_the_slot(db)
+    run_id = new_run(db, body)
+    db.commit()
+    answer = agent_service.ask(
+        db,
+        {"operation": "work_run", "run_id": run_id},
+        lambda reason: stop_run(db, run_id, reason),
     )
-    return {"status": "stopped"}
+    return answer | {"run_id": run_id}
+
+
+@starts.post("/dispatches", operation_id="start_dispatch", status_code=202)
+def start_dispatch(body: StartDispatch, _: SignedIn, db: Db) -> dict[str, Any]:
+    """Start a dispatch of the queue with N claim agents at once."""
+    run = NewRun(
+        kind="dispatch",
+        concurrency=body.concurrency,
+        set_name=None,
+        tiny=False,
+        version=None,
+        round_id=None,
+    )
+    return start_run(db, run)
+
+
+@starts.post("/evaluations", operation_id="start_evaluation", status_code=202)
+def start_evaluation(body: StartEvaluation, _: SignedIn, db: Db) -> dict[str, Any]:
+    """Start an evaluation of a labelled set, whole or tiny, with N claim agents."""
+    run = NewRun(kind="evaluation", version=None, round_id=None, **body.model_dump())
+    return start_run(db, run)
 
 
 @router.get("/current", operation_id="get_current_run", dependencies=[HandlerOnly])
@@ -243,6 +280,29 @@ def get_current_run(db: Db) -> dict[str, Any] | None:
         .order_by(runs.c.run_id.desc())
     ).scalar()
     return show(db, run_id) if run_id else None
+
+
+@router.get("/{run_id}", operation_id="get_run", dependencies=[AgentKey])
+def get_run(run_id: int, db: Db) -> dict[str, Any]:
+    """Get a run's row, for the agent to work it."""
+    run = find_run(db, run_id)
+    return run | {"tiny": bool(run["tiny"])}
+
+
+@router.post("/{run_id}/heard", operation_id="hear_from_run", dependencies=[AgentKey])
+def hear_from_run(run_id: int, db: Db) -> dict[str, str]:
+    """Hear from the agent that it's still working a run."""
+    find_run(db, run_id)
+    db.execute(update(runs).where(runs.c.run_id == run_id).values(heard_at=now()))
+    return {"status": "heard"}
+
+
+@router.post("/{run_id}/fail", operation_id="fail_run", dependencies=[AgentKey])
+def fail_run(run_id: int, body: Failed, db: Db) -> dict[str, Any]:
+    """Stop a run whose work failed, with the reason."""
+    find_run(db, run_id)
+    stop_run(db, run_id, body.reason)
+    return show(db, run_id)
 
 
 @router.post("/{run_id}/work", operation_id="take_run_claims", dependencies=[AgentKey])

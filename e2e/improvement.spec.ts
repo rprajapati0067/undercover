@@ -1,4 +1,4 @@
-import { agent } from "./agent";
+import { agent, asDana } from "./agent";
 import { expect, test } from "@playwright/test";
 import { signIn } from "./signin";
 
@@ -19,19 +19,14 @@ test("Dana starts a round, then approves the change the improver proposed", asyn
     .getByRole("button", { name: "Start the round" })
     .click();
   await expect(page.getByText(/Started\. The first stage/)).toBeVisible();
-  const started = await request.get(`${standIn}/api/started`);
-  expect(await started.json()).toContainEqual({
-    operation: "start_round",
-    handler_id: "HND-01",
-  });
+  const started = (await (
+    await request.get(`${standIn}/api/started`)
+  ).json()) as { operation: string; round_id: number }[];
+  const asked = started.at(-1);
+  expect(asked?.operation).toBe("work_round");
+  const round_id = asked?.round_id ?? 0;
 
   // The test plays the round out through the API, as the agent would
-  const created = await request.post("/api/improver/rounds", {
-    headers: agent,
-    data: { handler_id: "HND-01" },
-  });
-  expect(created.ok()).toBe(true);
-  const { round_id } = (await created.json()) as { round_id: number };
   const rounds = `/api/improver/rounds/${String(round_id)}`;
   await request.put(`${rounds}/stage`, {
     headers: agent,
@@ -66,10 +61,17 @@ test("Dana starts a round, then approves the change the improver proposed", asyn
   await expect(page.getByText("Approved.")).toBeVisible();
   const reviewed = await request.get(`${standIn}/api/reviewed`);
   expect(await reviewed.json()).toContainEqual({
-    operation: "review_proposal",
+    operation: "carry_round_on",
     round_id,
-    decision: "approve",
-    reason: "",
-    handler_id: "HND-01",
+    proposal_id: 1,
+  });
+  const shown = await request.get(rounds, { headers: agent });
+  expect(await shown.json()).toMatchObject({
+    stage: "improver_working",
+    reviews: [{ decision: "approve", reason: "", handler_id: "HND-01" }],
+  });
+  // Stop the round, so the next spec can start work
+  await request.post(`/api/rounds/${String(round_id)}/stop`, {
+    headers: await asDana(request),
   });
 });

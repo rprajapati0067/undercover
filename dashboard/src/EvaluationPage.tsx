@@ -68,6 +68,7 @@ export function EvaluationPage({ runId }: Readonly<{ runId: string }>) {
           </>
         }
       />
+      {run.stop_reason && <p className="notice">Stopped: {run.stop_reason}</p>}
       <section className="panel">
         <ul className="status-cards measures" aria-label="Measures">
           {[

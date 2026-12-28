@@ -137,6 +137,15 @@ runs = Table(
     Column("round_id", Integer),  # an improvement round's evaluation
     Column("started_at", String, nullable=False, default=instant),
     Column("finished_at", String),
+    Column("stop_reason", Text),  # why a stopped run stopped
+    Column("heard_at", String),  # when the agent last said it's working it
+)
+
+work_lock = Table(  # one row, taken by each start of work so starts go one at a time
+    "work_lock",
+    metadata,
+    Column("lock_id", Integer, primary_key=True),
+    Column("taken_at", String, nullable=False),
 )
 
 run_claims = Table(
@@ -251,6 +260,8 @@ rounds = Table(  # the improver's rounds
     Column("started_by", String, nullable=False),
     Column("started_at", String, nullable=False, default=now),
     Column("finished_at", String),
+    Column("stop_reason", Text),  # why a stopped round stopped
+    Column("heard_at", String),  # when the agent last said it's working it
 )
 
 round_usage = Table(  # the improver's own model calls

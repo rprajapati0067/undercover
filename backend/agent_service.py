@@ -1,5 +1,5 @@
-"""The app's link to the agent, an AgentCore app: starting runs and rounds, and
-resuming claims.
+"""The app's link to the agent, an AgentCore app: asking it to work the runs, rounds
+and reviews the app has created, and to resume claims.
 
 On the laptop the app posts each payload to the agent's /invocations with the agent's
 key. When UNDERCOVER_AGENT_RUNTIME names the agent's runtime on AgentCore Runtime, it
@@ -11,20 +11,19 @@ import json
 import logging
 import os
 import uuid
-from typing import Any, Literal
+from collections.abc import Callable
+from typing import Any
 
 import boto3
 import httpx
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError, ConnectionError
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import HTTPException
+from sqlalchemy import Connection
 
-from backend.auth import SignedIn
-
-router = APIRouter(prefix="/api")
 AGENT_URL = "http://127.0.0.1:8080"
 MAX_AGENTS = 25
+MAYBE = 504  # the answer when the agent may or may not have taken the work
 TIMEOUT = 10  # seconds for the laptop's route
 CONNECT, READ = 5, 20  # seconds for the Runtime route
 NOT_TAKEN = "The agent didn't take the work: {reason}"
@@ -33,15 +32,6 @@ MAYBE_TAKEN = (
     " whether it went through"
 )
 logger = logging.getLogger(__name__)
-
-
-class StartDispatch(BaseModel):
-    concurrency: int = Field(ge=1, le=MAX_AGENTS)
-
-
-class StartEvaluation(StartDispatch):
-    set_name: Literal["evaluation", "held_out"]
-    tiny: bool
 
 
 class NotTaken(Exception):
@@ -121,10 +111,25 @@ def invoke(payload: dict[str, Any]) -> dict[str, Any]:
     except NotTaken as error:
         raise HTTPException(503, NOT_TAKEN.format(reason=error)) from error
     except MaybeTaken as error:
-        raise HTTPException(504, MAYBE_TAKEN.format(reason=error)) from error
+        raise HTTPException(MAYBE, MAYBE_TAKEN.format(reason=error)) from error
     if "refused" in answer:
         raise HTTPException(409, answer["refused"])
     return answer
+
+
+def ask(
+    db: Connection, payload: dict[str, Any], undo: Callable[[str], None]
+) -> dict[str, Any]:
+    """Ask the agent to work what this request has just committed. If the agent
+    didn't take it, or refused it, undo it with the reason and commit that; if it
+    may have taken it, change nothing."""
+    try:
+        return invoke(payload)
+    except HTTPException as error:
+        if error.status_code != MAYBE:
+            undo(error.detail)
+            db.commit()
+        raise
 
 
 def resume(claim_id: str) -> None:
@@ -133,20 +138,3 @@ def resume(claim_id: str) -> None:
         invoke({"operation": "resume_claim", "claim_id": claim_id})
     except HTTPException as error:  # the answer stands; a dispatch picks it up
         logger.warning("The agent didn't resume %s: %s", claim_id, error.detail)
-
-
-def start(operation: str, body: dict[str, Any]) -> dict[str, Any]:
-    """Ask the agent to start work, passing on its refusal."""
-    return invoke({"operation": operation} | body)
-
-
-@router.post("/dispatches", operation_id="start_dispatch", status_code=202)
-def start_dispatch(body: StartDispatch, _: SignedIn) -> dict[str, Any]:
-    """Start a dispatch of the queue with N claim agents at once."""
-    return start("start_dispatch", body.model_dump())
-
-
-@router.post("/evaluations", operation_id="start_evaluation", status_code=202)
-def start_evaluation(body: StartEvaluation, _: SignedIn) -> dict[str, Any]:
-    """Start an evaluation of a labelled set, whole or tiny, with N claim agents."""
-    return start("start_evaluation", body.model_dump())

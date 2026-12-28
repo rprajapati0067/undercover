@@ -17,12 +17,12 @@ from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from sqlalchemy import update
+from sqlalchemy import select, update
 from starlette.concurrency import run_in_threadpool
 
 from agent import backend_api, checkpoint, direct, entrypoint, main, mcp_call
-from backend import auth, improvement, judge
-from backend.db import claims, engine
+from backend import auth, improvement, judge, work
+from backend.db import claims, engine, rounds, runs
 from backend.main import app
 from backend.seed import seed
 from context.server import TOOLS, build_server
@@ -133,10 +133,37 @@ RUN = {
 }
 
 
+def stop_everything() -> None:
+    """Stop every run still running and every open round, as if the agent had
+    stopped answering."""
+    with engine().begin() as db:
+        for run_id in db.execute(
+            select(runs.c.run_id).where(runs.c.status == "running")
+        ).scalars():
+            work.stop_run(db, run_id, work.STOPPED_ANSWERING)
+        for round_id in db.execute(
+            select(rounds.c.round_id).where(rounds.c.status == "open")
+        ).scalars():
+            work.stop_round(db, round_id, work.STOPPED_ANSWERING)
+
+
 def create_run(client, **changes) -> int:
-    """Stop any run still running and create a new one."""
-    client.post("/api/runs/stop")
+    """Stop any work still going and create a new run."""
+    stop_everything()
     return client.post("/api/runs", json=RUN | changes).json()["run_id"]
+
+
+def open_a_round(client, handler_id: str = "HND-01") -> dict:
+    """Open a round as the app does when a handler starts one."""
+    with engine().begin() as db:
+        round_id = improvement.new_round(db, handler_id)
+    return client.get(f"/api/improver/rounds/{round_id}").json()
+
+
+def review_a_round(round_id: int, review: dict) -> int:
+    """Record a handler's review as the app does, and return the proposal's number."""
+    with engine().begin() as db:
+        return improvement.add_review(db, round_id, review)
 
 
 @pytest.fixture

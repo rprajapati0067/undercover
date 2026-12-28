@@ -39,6 +39,7 @@ const round: Round = {
   started_by: "HND-01",
   started_at: "2026-12-26T10:00:00+00:00",
   finished_at: null,
+  stop_reason: null,
   cost: 0.12,
   spending_limit: 0.5,
 };
@@ -263,7 +264,12 @@ it("shows a finished round's scores, verdict and cost, and the chart", async () 
 });
 
 it("shows a stopped round and lets a new one start", async () => {
-  const stopped: Round = { ...round, status: "stopped", stage: "stopped" };
+  const stopped: Round = {
+    ...round,
+    status: "stopped",
+    stage: "stopped",
+    stop_reason: "The agent stopped answering",
+  };
   responses["/api/improvement"] = improvement({
     round: stopped,
     rounds: [stopped],
@@ -272,6 +278,9 @@ it("shows a stopped round and lets a new one start", async () => {
   const table = await screen.findByRole("table", { name: "Rounds" });
   expect(within(table).getByText("Stopped")).toBeDefined();
   expect(within(table).getByText("No version")).toBeDefined();
+  expect(
+    screen.getByText("Stopped: The agent stopped answering"),
+  ).toBeDefined();
   expect(screen.getByRole("button", { name: "Start a round" })).toBeDefined();
 });
 

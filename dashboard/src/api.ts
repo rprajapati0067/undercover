@@ -144,6 +144,7 @@ export interface Run {
   reasoning_effort: string;
   started_at: string;
   finished_at: string | null;
+  stop_reason: string | null;
   claims: RunClaim[];
   summary: RunSummary;
   cost: number;
@@ -287,6 +288,7 @@ export interface Round {
   started_by: string;
   started_at: string;
   finished_at: string | null;
+  stop_reason: string | null;
   cost: number;
   spending_limit: number;
 }

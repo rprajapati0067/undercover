@@ -1,11 +1,13 @@
 """The agent as an AgentCore app: one entrypoint for every operation, served the same
 way on the laptop (npm run dev, port 8080) and on AgentCore Runtime.
 
-Each payload names an operation and carries its inputs. Each operation checks what it
-must, answers at once, and does its work on a thread of its own, registered with the
-AgentCore app as an async task, so /ping says HealthyBusy while work is going and a
-Runtime session lasts as long as its work. Nothing happens at import: the agent gets
-ready on its first request, since on Runtime every session starts from one snapshot.
+Each payload names an operation and carries its inputs. The app creates the runs,
+rounds and reviews, and keeps one at a time; the agent works them by id. Each
+operation checks what it must, answers at once, and does its work on a thread of its
+own, registered with the AgentCore app as an async task, so /ping says HealthyBusy
+while work is going and a Runtime session lasts as long as its work. Nothing happens
+at import: the agent gets ready on its first request, since on Runtime every session
+starts from one snapshot.
 """
 
 import logging
@@ -14,11 +16,9 @@ import random
 import re
 import secrets
 import threading
-import time
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
-import httpx
 from bedrock_agentcore import BedrockAgentCoreApp
 from bedrock_agentcore.identity.auth import requires_api_key
 from bedrock_agentcore.runtime.context import RequestContext
@@ -31,14 +31,11 @@ from agent.backend_api import BackendError, call
 from agent.checkpoint import checkpointer
 from agent.dispatcher import dispatch
 from agent.heartbeat import heartbeat
-from agent.main import carry_on, paused, take
+from agent.main import carry_on, error_text, paused, take
 
-MAX_AGENTS = 25
-BACKEND_WAIT = 60  # seconds to wait for the backend when both start together
 CREDENTIAL = re.compile(r"^AGENTCORE_CREDENTIAL_(.+)_NAME$")
 logger = logging.getLogger(__name__)
 app = BedrockAgentCoreApp()
-busy = threading.Lock()  # one dispatch, evaluation or stretch of a round at a time
 getting_ready = threading.Lock()
 ready = threading.Event()
 
@@ -51,29 +48,20 @@ class Health(Operation):
     operation: Literal["health"]
 
 
-class StartDispatch(Operation):
-    operation: Literal["start_dispatch"]
-    concurrency: int = Field(ge=1, le=MAX_AGENTS)
+class WorkRun(Operation):
+    operation: Literal["work_run"]
+    run_id: int
 
 
-class StartEvaluation(Operation):
-    operation: Literal["start_evaluation"]
-    concurrency: int = Field(ge=1, le=MAX_AGENTS)
-    set_name: Literal["evaluation", "held_out"]
-    tiny: bool
-
-
-class StartRound(Operation):
-    operation: Literal["start_round"]
-    handler_id: str
-
-
-class ReviewProposal(Operation):
-    operation: Literal["review_proposal"]
+class WorkRound(Operation):
+    operation: Literal["work_round"]
     round_id: int
-    decision: Literal["approve", "reject"]
-    reason: str
-    handler_id: str
+
+
+class CarryRoundOn(Operation):
+    operation: Literal["carry_round_on"]
+    round_id: int
+    proposal_id: int  # the proposal's number in the round
 
 
 class ResumeClaim(Operation):
@@ -83,12 +71,7 @@ class ResumeClaim(Operation):
 
 Payload = TypeAdapter(
     Annotated[
-        Health
-        | StartDispatch
-        | StartEvaluation
-        | StartRound
-        | ReviewProposal
-        | ResumeClaim,
+        Health | WorkRun | WorkRound | CarryRoundOn | ResumeClaim,
         Field(discriminator="operation"),
     ]
 )
@@ -115,23 +98,11 @@ def fetch(provider: str) -> str:
     return requires_api_key(provider_name=provider)(lambda api_key: api_key)()
 
 
-def stop_runs() -> None:
-    """Mark any run left running as stopped, and any round left working, once the
-    backend is up; a round waiting for a handler waits on."""
-    for _ in range(BACKEND_WAIT):
-        try:
-            call("POST", "/api/runs/stop")
-            return
-        except httpx.TransportError:
-            time.sleep(1)
-    call("POST", "/api/runs/stop")
-
-
 def get_ready() -> None:
     """Get ready once in this process, on its first request: on Runtime, reseed the
-    random numbers and fetch the credentials; then check for the agent's key, open
-    the checkpoint pool, and stop runs a restart left behind. A failure answers the
-    request with the error, and the next request tries again."""
+    random numbers and fetch the credentials; then check for the agent's key and
+    open the checkpoint pool. A failure answers the request with the error, and the
+    next request tries again."""
     with getting_ready:
         if ready.is_set():
             return
@@ -144,7 +115,6 @@ def get_ready() -> None:
                 "UNDERCOVER_API_KEY is missing: the agent needs it to reach the app"
             )
         checkpointer()
-        stop_runs()
         ready.set()
 
 
@@ -158,16 +128,23 @@ def check_key(context: RequestContext | None) -> None:
         raise HTTPException(401, "The agent's key is missing or wrong")
 
 
-def in_background(name: str, work: Callable[[], str]) -> dict[str, bool]:
-    """Register the work as an async task, then do it on a thread of its own, and
-    complete the task however the work ends."""
+def in_background(
+    name: str, work: Callable[[], str], heard: str, failed: str | None = None
+) -> dict[str, bool]:
+    """Register the work as an async task, then do it on a thread of its own, telling
+    the app every minute at heard that it's working. If the work fails, tell the app
+    at failed, so it stops that work only; complete the task however it ends."""
     task = app.add_async_task(name)
 
     def run() -> None:
         try:
-            print(work(), flush=True)
-        except Exception:
+            with heartbeat(heard):
+                print(work(), flush=True)
+        except Exception as error:
             logger.exception("The agent's %s failed", name)
+            if failed:
+                reason = f"The agent's work failed: {error_text(error)}"
+                call("POST", failed, {"reason": reason})
         finally:
             app.complete_async_task(task)
             tracing.flush()
@@ -181,66 +158,57 @@ def refused(reason: str) -> dict[str, str]:
     return {"refused": reason}
 
 
-def holding_the_lock(work: Callable[[], str]) -> Callable[[], str]:
-    """Work that lets the next run or stretch start once it ends."""
-
-    def run() -> str:
-        try:
-            return work()
-        finally:
-            busy.release()
-
-    return run
-
-
-def start_run(body: dict[str, Any]) -> dict[str, Any]:
-    """Start a run in the background, or refuse while one is going."""
-    if not busy.acquire(blocking=False):
-        return refused("A dispatch, evaluation or round is already running")
-
-    def work() -> str:
-        run = call("POST", "/api/runs", body | {"version": None, "round_id": None})
-        return "\n".join(dispatch(run["run_id"], body["concurrency"]))
-
-    return in_background(body["kind"], holding_the_lock(work))
+def work_run(request: WorkRun) -> dict[str, Any]:
+    """Work a dispatch or an evaluation the app has created, if it's running."""
+    run_id = request.run_id
+    run = call("GET", f"/api/runs/{run_id}")
+    if run["status"] != "running":
+        return refused(f"Run {run_id} isn't running")
+    path = f"/api/runs/{run_id}"
+    return in_background(
+        run["kind"],
+        lambda: "\n".join(dispatch(run_id, run["concurrency"])),
+        f"{path}/heard",
+        f"{path}/fail",
+    )
 
 
-def start_dispatch(request: StartDispatch) -> dict[str, Any]:
-    """Start a dispatch of the queue with N claim agents at once."""
-    body = {"kind": "dispatch", "set_name": None, "tiny": False}
-    return start_run(body | {"concurrency": request.concurrency})
+def open_round(round_id: int) -> dict[str, Any] | None:
+    """The round, if it's open."""
+    row = rounds.get_round(round_id)
+    return row if row["status"] == "open" else None
 
 
-def start_evaluation(request: StartEvaluation) -> dict[str, Any]:
-    """Start an evaluation of a labelled set, whole or tiny, with N claim agents."""
-    return start_run({"kind": "evaluation"} | request.model_dump(exclude={"operation"}))
+def work_round(request: WorkRound) -> dict[str, Any]:
+    """Work a round the app has created: its first evaluations, then the improver."""
+    round_id = request.round_id
+    if not open_round(round_id):
+        return refused(f"Round {round_id} isn't open")
+    path = f"/api/improver/rounds/{round_id}"
+    return in_background(
+        "round",
+        lambda: improver.first_stretch(round_id),
+        f"{path}/heard",
+        f"{path}/fail",
+    )
 
 
-def start_round(request: StartRound) -> dict[str, Any]:
-    """Start a round of improvement: its first evaluations, then the improver."""
-    if not busy.acquire(blocking=False):
-        return refused("A dispatch, evaluation or round is already running")
-    try:
-        row = rounds.create_round(request.handler_id)
-    except BackendError as error:
-        busy.release()
-        return refused(str(error))
-    work = holding_the_lock(lambda: improver.first_stretch(row["round_id"]))
-    return in_background("round", work)
-
-
-def review_proposal(request: ReviewProposal) -> dict[str, Any]:
-    """Record a handler's review of a proposal and carry the round on with it."""
-    if not busy.acquire(blocking=False):
-        return refused("A dispatch, evaluation or round is already running")
-    review = request.model_dump(exclude={"operation", "round_id"})
-    try:
-        rounds.record_review(request.round_id, review)
-    except BackendError as error:
-        busy.release()
-        return refused(str(error))
-    work = holding_the_lock(lambda: improver.resume(request.round_id, review))
-    return in_background("review", work)
+def carry_round_on(request: CarryRoundOn) -> dict[str, Any]:
+    """Carry a round on with the handler's review of its proposal, read from the app."""
+    round_id, number = request.round_id, request.proposal_id
+    row = open_round(round_id)
+    if not row or row["stage"] != "improver_working":
+        return refused(f"Round {round_id} isn't working on a review")
+    if len(row["reviews"]) != number:
+        return refused(f"Proposal {number} isn't round {round_id}'s latest review")
+    review = {k: row["reviews"][number - 1][k] for k in ("decision", "reason")}
+    path = f"/api/improver/rounds/{round_id}"
+    return in_background(
+        "review",
+        lambda: improver.resume(round_id, review),
+        f"{path}/heard",
+        f"{path}/fail",
+    )
 
 
 def resume(claim_id: str) -> str:
@@ -250,23 +218,24 @@ def resume(claim_id: str) -> str:
         not_taken = take(claim_id, None)
         if not_taken:
             return not_taken
-    with heartbeat(f"/api/claims/{claim_id}/heard"):
-        return carry_on(claim_id, None, current=True)
+    return carry_on(claim_id, None, current=True)
 
 
 def resume_claim(request: ResumeClaim) -> dict[str, Any]:
     """Resume a paused claim with the handler's answer, in the background."""
     if not paused(request.claim_id):
         return refused(f"{request.claim_id} isn't paused for a handler's answer")
-    return in_background("resume", lambda: resume(request.claim_id))
+    claim_id = request.claim_id
+    return in_background(
+        "resume", lambda: resume(claim_id), f"/api/claims/{claim_id}/heard"
+    )
 
 
 OPERATIONS: dict[str, Callable[[Any], dict[str, Any]]] = {
     "health": lambda _: {"healthy": True},
-    "start_dispatch": start_dispatch,
-    "start_evaluation": start_evaluation,
-    "start_round": start_round,
-    "review_proposal": review_proposal,
+    "work_run": work_run,
+    "work_round": work_round,
+    "carry_round_on": carry_round_on,
     "resume_claim": resume_claim,
 }
 
@@ -283,7 +252,7 @@ def what_is_wrong(error: ValidationError) -> str:
 @app.entrypoint
 def invoke(payload: Any, context: RequestContext | None = None) -> dict[str, Any]:
     """Take one payload: check the key off Runtime, check the payload, get ready, and
-    hand it to its operation."""
+    hand it to its operation; one the app refuses to say about is refused."""
     if not on_runtime() and payload_operation(payload) != "health":
         check_key(context)
     try:
@@ -291,7 +260,10 @@ def invoke(payload: Any, context: RequestContext | None = None) -> dict[str, Any
     except ValidationError as error:
         raise HTTPException(400, what_is_wrong(error)) from error
     get_ready()
-    return OPERATIONS[request.operation](request)
+    try:
+        return OPERATIONS[request.operation](request)
+    except BackendError as error:
+        return refused(str(error))
 
 
 def payload_operation(payload: Any) -> Any:

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from backend.scores import measures, score
-from conftest import DANA, create_run, record_decision
+from conftest import DANA, create_run, record_decision, stop_everything
 
 EVALS = Path(__file__).parents[2] / "data" / "evals"
 
@@ -133,7 +133,7 @@ def test_an_evaluation_records_its_set_n_model_and_each_claim(client):
 
 def test_the_scoreboard_lists_evaluations_newest_first(client):
     first = evaluation(client, tiny=True)
-    client.post("/api/runs/stop")
+    stop_everything()
     second = evaluation(client, set_name="held_out", tiny=True)
     client.post(f"/api/runs/{second}/finish")
     board = client.get("/api/evaluations").json()

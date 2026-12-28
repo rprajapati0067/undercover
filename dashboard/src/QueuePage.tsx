@@ -141,6 +141,9 @@ function RunPanel({
             <RunStatus status={run.status} /> · {run.concurrency} at once ·{" "}
             {finished?.length} of {run.claims.length} finished
           </p>
+          {run.stop_reason && (
+            <p className="notice">Stopped: {run.stop_reason}</p>
+          )}
           <p className="muted">
             Model cost <span className="mono">{modelCost(run.cost)}</span> · run
             time <span className="mono">{duration(run.seconds)}</span> ·

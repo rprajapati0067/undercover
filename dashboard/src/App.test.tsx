@@ -76,6 +76,7 @@ const run: Run = {
   reasoning_effort: "low",
   started_at: "2026-12-24T10:00:00+00:00",
   finished_at: null,
+  stop_reason: null,
   claims: [
     runClaim("CLM-1001", "decided", {
       decision: "approve",
@@ -210,6 +211,18 @@ it("shows the summary of a finished dispatch", async () => {
   expect(summary.textContent).toContain("Still in progress: CLM-1002");
 });
 
+it("says why a dispatch stopped", async () => {
+  responses["/api/runs/current"] = {
+    ...run,
+    status: "stopped",
+    stop_reason: "The agent stopped answering",
+  };
+  render(<App />);
+  expect(
+    await screen.findByText("Stopped: The agent stopped answering"),
+  ).toBeDefined();
+});
+
 it("shows that there is no dispatch yet", async () => {
   responses["/api/runs/current"] = null;
   render(<App />);
@@ -229,11 +242,12 @@ it("starts a dispatch with the number of claim agents chosen", async () => {
 });
 
 it("says why a dispatch could not start", async () => {
-  for (const detail of [
-    "A dispatch or evaluation is already running",
-    "The agent's service is not running",
-  ]) {
-    postAnswer = { status: detail.startsWith("A") ? 409 : 503, detail };
+  for (const [status, detail] of [
+    [409, "A dispatch, evaluation or round is already running: dispatch 3"],
+    [503, "The agent didn't take the work: the agent isn't running"],
+    [504, "The agent may or may not have taken the work (ReadTimeout). Reload"],
+  ] as const) {
+    postAnswer = { status, detail };
     render(<App />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Start dispatch" }),

@@ -6,11 +6,6 @@ from typing import Any
 from agent.backend_api import call
 
 
-def create_round(handler_id: str) -> dict[str, Any]:
-    """Create a round with the settings and recipe in force."""
-    return call("POST", "/api/improver/rounds", {"handler_id": handler_id})
-
-
 def get_round(round_id: int) -> dict[str, Any]:
     """A round as the backend has it."""
     return call("GET", f"/api/improver/rounds/{round_id}")
@@ -31,11 +26,6 @@ def record_proposal(round_id: int, kind: str, args: dict[str, str]) -> None:
     """Record a proposal waiting for a handler."""
     body = {"kind": kind, "args": args}
     call("POST", f"/api/improver/rounds/{round_id}/proposal", body)
-
-
-def record_review(round_id: int, review: dict[str, str]) -> None:
-    """Record a handler's review before the improver hears of it."""
-    call("POST", f"/api/improver/rounds/{round_id}/reviews", review)
 
 
 def save_version(round_id: int, change: dict[str, str]) -> int:

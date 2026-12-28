@@ -15,7 +15,7 @@ export default defineConfig({
     {
       command: "node e2e/agent-standin.mjs",
       url: "http://127.0.0.1:8003/ping",
-      env: { UNDERCOVER_API_KEY: AGENT_KEY },
+      env: { UNDERCOVER_API_KEY: AGENT_KEY, UNDERCOVER_API: backend },
       reuseExistingServer: false,
     },
     {

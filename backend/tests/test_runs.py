@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from backend.db import documents, engine, records
 from backend.seed import DATA
-from conftest import RUN, record_decision
+from conftest import RUN, record_decision, stop_everything
 
 
 def start(client, claim_id, run_id):
@@ -68,12 +68,6 @@ def test_only_one_run_at_a_time(client, new_run):
     assert client.post("/api/runs", json=RUN).status_code == 200
 
 
-def test_stop_runs(client, new_run):
-    new_run()
-    client.post("/api/runs/stop")
-    assert client.get("/api/runs/current").json()["status"] == "stopped"
-
-
 def test_a_run_takes_claims_in_progress_then_waiting_oldest_first(client, new_run):
     order = [c["claim_id"] for c in client.get("/api/claims").json()]
     submitted = [
@@ -83,7 +77,7 @@ def test_a_run_takes_claims_in_progress_then_waiting_oldest_first(client, new_ru
     first = new_run()
     start(client, order[5], first)
     decline(client, order[0])
-    client.post("/api/runs/stop")
+    stop_everything()
     run_id = new_run()
     taken = client.post(f"/api/runs/{run_id}/work").json()
     assert taken[0] == order[5]
@@ -96,7 +90,7 @@ def test_a_run_takes_claims_in_progress_then_waiting_oldest_first(client, new_ru
 
 def test_a_stopped_run_takes_no_claims(client, new_run):
     run_id = new_run()
-    client.post("/api/runs/stop")
+    stop_everything()
     assert client.post(f"/api/runs/{run_id}/work").status_code == 409
     assert client.post("/api/runs/99/work").status_code == 404
 

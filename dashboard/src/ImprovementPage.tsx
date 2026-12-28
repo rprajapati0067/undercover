@@ -179,15 +179,21 @@ function ProposalView({ proposal }: Readonly<{ proposal: Proposal }>) {
   );
 }
 
+// The review's outcome is said by the round, since the proposal goes once reviewed
 function Review({
   round,
   proposal,
   refresh,
-}: Readonly<{ round: Round; proposal: Proposal; refresh: () => void }>) {
+  say,
+}: Readonly<{
+  round: Round;
+  proposal: Proposal;
+  refresh: () => void;
+  say: (message: string) => void;
+}>) {
   const handler = useHandler();
   const [reason, setReason] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const [message, setMessage] = useState("");
   const what = proposal.kind === "change" ? "change" : "recipe";
   const send = (decision: "approve" | "reject") => {
     setConfirming(false);
@@ -196,11 +202,11 @@ function Review({
       reason,
     })
       .then(() => {
-        setMessage(decision === "approve" ? "Approved." : "Rejected.");
+        say(decision === "approve" ? "Approved." : "Rejected.");
         refresh();
       })
       .catch((error: unknown) => {
-        setMessage(`Not sent: ${errorText(error)}`);
+        say(`Not sent: ${errorText(error)}`);
       });
   };
   return (
@@ -248,7 +254,6 @@ function Review({
           You can see the proposal but not review it. {OVER_LIMIT_ONLY}
         </p>
       )}
-      {message && <p role="status">{message}</p>}
       {confirming && (
         <ConfirmDialog
           title={`Approve the ${what}?`}
@@ -276,6 +281,7 @@ function CurrentRound({
   refresh,
 }: Readonly<{ round: Round; refresh: () => void }>) {
   const name = useNames();
+  const [message, setMessage] = useState("");
   const working = round.status === "open" && !round.stage.endsWith("_waiting");
   return (
     <>
@@ -286,6 +292,9 @@ function CurrentRound({
           <strong>{STAGES[round.stage]}</strong>
           {round.progress && `, ${round.progress}`}
         </p>
+        {round.stop_reason && (
+          <p className="notice">Stopped: {round.stop_reason}</p>
+        )}
         <dl className="facts">
           <dt>Started</dt>
           <dd>
@@ -321,8 +330,10 @@ function CurrentRound({
           round={round}
           proposal={round.proposal}
           refresh={refresh}
+          say={setMessage}
         />
       )}
+      {message && <p role="status">{message}</p>}
     </>
   );
 }

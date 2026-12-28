@@ -12,7 +12,6 @@ from botocore.exceptions import (
 from fastapi import HTTPException
 
 from backend import agent_service
-from conftest import API_KEY, DANA
 
 ARN = "arn:aws:bedrock-agentcore:us-east-1:123456789012:runtime/undercover_agent-x"
 DISPATCH = {"operation": "start_dispatch", "concurrency": 7}
@@ -73,43 +72,6 @@ def detail(call):
     with pytest.raises(HTTPException) as raised:
         call()
     return raised.value.status_code, raised.value.detail
-
-
-def test_a_dispatch_is_posted_to_the_agent_with_its_key(client, monkeypatch):
-    sent = answered(monkeypatch, reply(200, {"accepted": True}))
-    answer = client.post("/api/dispatches", json={"concurrency": 7}, headers=DANA)
-    assert (answer.status_code, answer.json()) == (202, {"accepted": True})
-    url, payload, headers, timeout = sent[0]
-    assert (url, payload, timeout) == ("http://agent.test/invocations", DISPATCH, 10)
-    assert headers == {"Authorization": f"Bearer {API_KEY}"}
-    assert client.get("/api/runs/current").json() is None  # the app wrote nothing
-
-
-def test_an_evaluation_is_posted_with_its_set(client, monkeypatch):
-    sent = answered(monkeypatch, reply(200, {"accepted": True}))
-    body = {"concurrency": 25, "set_name": "evaluation", "tiny": False}
-    assert client.post("/api/evaluations", json=body, headers=DANA).status_code == 202
-    assert sent[0][1] == {"operation": "start_evaluation"} | body
-    wrong = body | {"set_name": "queue"}
-    assert client.post("/api/evaluations", json=wrong, headers=DANA).status_code == 422
-
-
-def test_the_agents_refusal_is_a_409(client, monkeypatch):
-    answered(monkeypatch, reply(200, {"refused": "A dispatch is already running"}))
-    answer = client.post("/api/dispatches", json={"concurrency": 3}, headers=DANA)
-    assert answer.status_code == 409
-    assert answer.json()["detail"] == "A dispatch is already running"
-
-
-def test_the_start_says_when_the_agent_is_not_running(client):
-    answer = client.post("/api/dispatches", json={"concurrency": 3}, headers=DANA)
-    assert answer.status_code == 503
-    assert answer.json()["detail"] == (
-        "The agent didn't take the work: the agent isn't running"
-    )
-    assert (
-        client.post("/api/dispatches", json={"concurrency": 0}, headers=DANA)
-    ).status_code == 422
 
 
 @pytest.mark.parametrize(

@@ -2,7 +2,14 @@ from sqlalchemy import insert, update
 
 from backend.db import configurations, current, engine
 from backend.diff import diff
-from conftest import DANA, KEY_ONLY, MARCUS, create_run, record_decision
+from conftest import (
+    DANA,
+    KEY_ONLY,
+    MARCUS,
+    create_run,
+    record_decision,
+    stop_everything,
+)
 
 
 def add_version(
@@ -60,7 +67,7 @@ def test_the_diff_marks_each_line():
 
 
 def test_a_dispatch_and_an_evaluation_record_their_version(client):
-    assert client.post("/api/runs/stop").status_code == 200
+    stop_everything()
     first = client.post(
         "/api/runs",
         json={

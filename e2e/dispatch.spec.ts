@@ -16,18 +16,21 @@ test("starting a dispatch reaches the agent with N", async ({
   await page.getByLabel("Claim agents at once").fill("7");
   await page.getByRole("button", { name: "Start dispatch" }).click();
   await expect(page.getByRole("status")).toHaveText("Started.");
-  const started = await request.get(`${standIn}/api/started`);
-  expect(await started.json()).toContainEqual({
-    operation: "start_dispatch",
-    concurrency: 7,
+  const started = (await (
+    await request.get(`${standIn}/api/started`)
+  ).json()) as { operation: string; run_id: number }[];
+  const asked = started.at(-1);
+  expect(asked?.operation).toBe("work_run");
+  const run = await request.get(`/api/runs/${String(asked?.run_id)}`, {
+    headers: agent,
   });
+  expect(await run.json()).toMatchObject({ kind: "dispatch", concurrency: 7 });
 });
 
 test("a dispatch played out through the API shows in the run panel", async ({
   page,
   request,
 }) => {
-  await request.post("/api/runs/stop", { headers: agent });
   const run = await request.post("/api/runs", {
     headers: agent,
     data: {

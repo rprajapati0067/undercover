@@ -2,6 +2,7 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import contextmanager
 
 import httpx
 import pytest
@@ -71,17 +72,17 @@ def test_importing_the_agent_opens_nothing_and_fetches_nothing():
 
 
 def test_the_health_check_needs_no_key_and_gets_ready(agent_backend):
-    create_run(agent_backend)
+    run_id = create_run(agent_backend)
     with TestClient(entrypoint.app) as agent:
         answer = invoke(agent, {"operation": "health"}, headers={})
     assert (answer.status_code, answer.json()) == (200, {"healthy": True})
     assert entrypoint.ready.is_set()
-    run = agent_backend.get("/api/runs/current").json()
-    assert run["status"] == "stopped"  # a run left running by a restart
+    run = agent_backend.get(f"/api/runs/{run_id}").json()
+    assert run["status"] == "running"  # getting ready stops nothing
 
 
 def test_off_runtime_a_request_needs_the_agents_key(agent_backend):
-    payload = {"operation": "start_dispatch", "concurrency": 3}
+    payload = {"operation": "work_run", "run_id": 1}
     with TestClient(entrypoint.app) as agent:
         missing = invoke(agent, payload, headers={})
         wrong = invoke(agent, payload, headers={"Authorization": "Bearer wrong"})
@@ -104,11 +105,11 @@ def test_on_runtime_the_credentials_are_fetched_once_and_no_key_is_asked(
     monkeypatch.setenv("OPENROUTER_API_KEY", "")
     monkeypatch.setattr(entrypoint, "fetch", fetch)
     monkeypatch.setattr(entrypoint, "dispatch", lambda run_id, n: [])
+    run_id = create_run(agent_backend)
     with TestClient(entrypoint.app) as agent:
         first = invoke(agent, {"operation": "health"}, headers={})
-        started = invoke(
-            agent, {"operation": "start_dispatch", "concurrency": 2}, headers={}
-        )
+        started = invoke(agent, {"operation": "work_run", "run_id": run_id}, headers={})
+        idle()
     assert first.json() == {"healthy": True}
     assert started.json() == {"accepted": True}
     assert sorted(fetched) == ["openrouter", "undercover"]  # once each
@@ -129,31 +130,16 @@ def test_getting_ready_that_fails_answers_the_error_and_tries_again(
     assert again.json() == {"healthy": True}
 
 
-def test_the_agent_waits_for_the_backend_to_start(monkeypatch):
-    answers = [httpx.ConnectError("not yet"), httpx.ConnectError("not yet"), {}]
-
-    def call(method, path):
-        answer = answers.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-
-    monkeypatch.setattr(entrypoint, "call", call)
-    monkeypatch.setattr(entrypoint.time, "sleep", lambda seconds: None)
-    entrypoint.stop_runs()
-    assert answers == []
-
-
 @pytest.mark.parametrize(
     "payload",
     [
-        {"operation": "start_dispatch"},
-        {"operation": "start_dispatch", "concurrency": 26},
-        {"operation": "start_evaluation", "concurrency": 5, "tiny": True},
+        {"operation": "work_run"},
+        {"operation": "work_run", "run_id": "one"},
+        {"operation": "carry_round_on", "round_id": 1},
         {"operation": "resume_claim", "claim_id": "CLM-1001", "extra": 1},
-        {"operation": "dance"},
-        {"concurrency": 5},
-        ["start_dispatch"],
+        {"operation": "start_dispatch", "concurrency": 5},
+        {"run_id": 5},
+        ["work_run"],
     ],
 )
 def test_a_payload_thats_wrong_gets_a_400_saying_why(agent_backend, payload):
@@ -163,8 +149,12 @@ def test_a_payload_thats_wrong_gets_a_400_saying_why(agent_backend, payload):
     assert answer.json()["error"]
 
 
-def test_a_dispatch_is_started_with_n_and_the_model(agent_backend, monkeypatch):
+def test_the_agent_works_the_run_it_is_given_and_tells_the_app(
+    agent_backend, monkeypatch
+):
     worked = []
+    told = []
+    monkeypatch.setattr(entrypoint, "heartbeat", lambda path: heard(told, path))
 
     def stand_in(run_id, n):
         worked.append((run_id, n))
@@ -172,66 +162,33 @@ def test_a_dispatch_is_started_with_n_and_the_model(agent_backend, monkeypatch):
         return [f"run {run_id} worked"]
 
     monkeypatch.setattr(entrypoint, "dispatch", stand_in)
-    with TestClient(entrypoint.app) as agent:
-        answer = invoke(agent, {"operation": "start_dispatch", "concurrency": 5})
-        assert answer.json() == {"accepted": True}
-        idle()
-    run = agent_backend.get("/api/runs/current").json()
-    assert worked == [(run["run_id"], 5)]
-    assert (run["kind"], run["concurrency"], run["status"]) == (
-        "dispatch",
-        5,
-        "finished",
-    )
-    assert (run["model"], run["reasoning_effort"]) == ("openai/gpt-6-luna", "low")
-    assert not entrypoint.busy.locked()
-
-
-def test_an_evaluation_is_started_with_its_set(agent_backend, monkeypatch):
-    monkeypatch.setattr(entrypoint, "dispatch", lambda run_id, n: [])
-    payload = {
-        "operation": "start_evaluation",
-        "concurrency": 5,
-        "set_name": "held_out",
-        "tiny": True,
-    }
+    run_id = create_run(agent_backend, concurrency=5)
+    payload = {"operation": "work_run", "run_id": run_id}
     with TestClient(entrypoint.app) as agent:
         assert invoke(agent, payload).json() == {"accepted": True}
         idle()
-    [evaluation] = agent_backend.get("/api/evaluations").json()
-    assert (evaluation["set_name"], evaluation["tiny"], evaluation["claims"]) == (
-        "held_out",
-        True,
-        5,
-    )
+        finished = invoke(agent, payload)
+        missing = invoke(agent, {"operation": "work_run", "run_id": 99})
+    assert worked == [(run_id, 5)]
+    assert told == [f"/api/runs/{run_id}/heard"]
+    assert finished.json() == {"refused": f"Run {run_id} isn't running"}
+    assert "No run 99" in missing.json()["refused"]
 
 
-def test_each_start_is_refused_while_work_is_going(agent_backend):
-    payloads = [
-        {"operation": "start_dispatch", "concurrency": 3},
-        {
-            "operation": "start_evaluation",
-            "concurrency": 3,
-            "set_name": "evaluation",
-            "tiny": True,
-        },
-        {"operation": "start_round", "handler_id": "HND-01"},
-        {
-            "operation": "review_proposal",
-            "round_id": 1,
-            "decision": "approve",
-            "reason": "",
-            "handler_id": "HND-01",
-        },
-    ]
+def test_a_run_whose_work_fails_stops_only_itself(agent_backend, monkeypatch):
+    def fails(run_id, n):
+        raise RuntimeError("the dispatcher broke")
+
+    monkeypatch.setattr(entrypoint, "dispatch", fails)
+    run_id = create_run(agent_backend)
     with TestClient(entrypoint.app) as agent:
-        invoke(agent, {"operation": "health"})
-        entrypoint.busy.acquire()
-        try:
-            answers = [invoke(agent, payload) for payload in payloads]
-        finally:
-            entrypoint.busy.release()
-    assert [(a.status_code, a.json()) for a in answers] == [(200, REFUSED)] * 4
+        invoke(agent, {"operation": "work_run", "run_id": run_id})
+        idle()
+    run = agent_backend.get(f"/api/runs/{run_id}").json()
+    assert (run["status"], run["stop_reason"]) == (
+        "stopped",
+        "The agent's work failed: RuntimeError: the dispatcher broke",
+    )
 
 
 def test_ping_is_busy_while_work_goes_and_healthy_once_it_ends(
@@ -249,13 +206,13 @@ def test_ping_is_busy_while_work_goes_and_healthy_once_it_ends(
     with TestClient(entrypoint.app) as agent:
         assert agent.get("/ping").json()["status"] == "Healthy"
         for n in (1, 2):  # work that finishes, then work that fails
-            invoke(agent, {"operation": "start_dispatch", "concurrency": n})
+            run_id = create_run(agent_backend, concurrency=n)
+            invoke(agent, {"operation": "work_run", "run_id": run_id})
             assert agent.get("/ping").json()["status"] == "HealthyBusy"
             go_on.set()
             idle()
             assert agent.get("/ping").json()["status"] == "Healthy"
             go_on.clear()
-    assert not entrypoint.busy.locked()
 
 
 def test_a_signed_off_claim_is_picked_back_up(agent_backend, stub, monkeypatch):
@@ -310,6 +267,12 @@ def test_a_resume_that_cant_take_the_claim_stops(agent_backend, monkeypatch):
     )
     monkeypatch.setattr(entrypoint, "take", lambda claim_id, run_id: "not taken")
     assert entrypoint.resume("CLM-1004") == "not taken"
+
+
+@contextmanager
+def heard(told, path):
+    told.append(path)
+    yield
 
 
 def test_the_heartbeat_tells_the_app_while_the_work_goes_on(monkeypatch):

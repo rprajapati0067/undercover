@@ -17,7 +17,6 @@ from starlette.status import HTTP_404_NOT_FOUND
 from starlette.types import Scope
 
 from backend import (
-    agent_service,
     claims,
     configuration,
     evaluations,
@@ -41,7 +40,7 @@ app = FastAPI(title="UnderCover", lifespan=lifespan)
 app.include_router(claims.router)
 app.include_router(claims.records_router)
 app.include_router(runs.router)
-app.include_router(agent_service.router)
+app.include_router(runs.starts)
 app.include_router(evaluations.router)
 app.include_router(configuration.router)
 app.include_router(improvement.router)

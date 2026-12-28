@@ -6,7 +6,7 @@ from sqlalchemy import select
 from backend import improvement
 from backend.db import engine, held_out_claims
 from backend.rule import keep_or_roll_back
-from conftest import DANA, KEY_ONLY, MARCUS, RUN
+from conftest import DANA, KEY_ONLY, MARCUS, RUN, open_a_round, review_a_round
 
 SETTINGS = json.loads(open("data/improvement.json").read())  # noqa: SIM115, PTH123
 OLD = {
@@ -76,9 +76,7 @@ def test_a_version_with_no_grade_is_rolled_back():
 
 
 def new_round(client, handler_id="HND-01"):
-    response = client.post("/api/improver/rounds", json={"handler_id": handler_id})
-    assert response.status_code == 200, response.text
-    return response.json()
+    return open_a_round(client, handler_id)
 
 
 def evaluate(client, round_id, version, set_name, **options):
@@ -107,8 +105,9 @@ def first_evaluations(client, round_id, table, measures=OLD):
 def propose_and_approve(client, round_id, change=CHANGE):
     path = f"/api/improver/rounds/{round_id}"
     client.post(f"{path}/proposal", json={"kind": "change", "args": change})
-    review = {"decision": "approve", "reason": "", "handler_id": "HND-01"}
-    client.post(f"{path}/reviews", json=review)
+    review_a_round(
+        round_id, {"decision": "approve", "reason": "", "handler_id": "HND-01"}
+    )
     saved = client.post(f"{path}/versions", json=change | {"reason": "manual 8"})
     return saved.json()["version"]
 
@@ -118,17 +117,17 @@ def test_a_new_round_needs_the_current_versions_evaluations(client):
     assert started["stage"] == "first_evaluations"
     assert started["needed"] == ["evaluation", "held_out", "held_out"]
     assert started["recipe"].startswith("1. Call read_results")
-    assert (
-        client.post("/api/improver/rounds", json={"handler_id": "HND-01"}).status_code
-        == 409
-    )
+    second = client.post("/api/rounds", headers=DANA)
+    busy = "A dispatch, evaluation or round is already running: round "
+    busy += str(started["round_id"])
+    assert (second.status_code, second.json()["detail"]) == (409, busy)
 
 
 def test_a_versions_scores_count_only_its_rounds_whole_set_evaluations(client, scores):
-    round_id = new_round(client)["round_id"]
     evaluate(
         client, None, 1, "held_out", measures=OLD | {"accuracy": 0.1}, table=scores
     )
+    round_id = new_round(client)["round_id"]
     evaluate(client, round_id, 1, "held_out", tiny=True, measures=OLD, table=scores)
     evaluate(client, round_id, 1, "held_out", measures=OLD, table=scores)
     evaluate(
@@ -175,7 +174,7 @@ def test_a_proposal_changes_nothing_until_approved(client):
         == 409
     )
     rejected = {"decision": "reject", "reason": "Too vague", "handler_id": "HND-01"}
-    client.post(f"{path}/reviews", json=rejected)
+    review_a_round(round_id, rejected)
     assert (
         client.post(f"{path}/versions", json=CHANGE | {"reason": "x"}).status_code
         == 409
@@ -317,26 +316,6 @@ def test_a_round_keeps_its_settings_when_they_change(client):
     shown = client.get(f"/api/improver/rounds/{round_id}").json()
     assert shown["settings"]["spending_limit"] == 0.5
     assert shown["settings"]["claim_agents"] == 25
-
-
-def test_a_restart_stops_a_working_round_and_keeps_a_waiting_one(client):
-    working = new_round(client)["round_id"]
-    client.post("/api/runs/stop")
-    assert client.get(f"/api/improver/rounds/{working}").json()["status"] == "stopped"
-    waiting = new_round(client)["round_id"]
-    path = f"/api/improver/rounds/{waiting}"
-    client.post(
-        f"{path}/proposal", json={"kind": "recipe", "args": {"recipe": "# New"}}
-    )
-    client.post("/api/runs/stop")
-    shown = client.get(path).json()
-    assert (shown["status"], shown["stage"]) == ("open", "recipe_waiting")
-    approve = {"decision": "approve", "reason": "", "handler_id": "HND-01"}
-    client.post(f"{path}/reviews", json=approve)
-    saved = client.post(f"{path}/recipes", json={"recipe": "# New", "reason": "x"})
-    assert saved.json() == {"version": 2}
-    recipes = client.get("/api/improvement").json()["recipes"]
-    assert [r["version"] for r in recipes] == [2, 1]
 
 
 def test_only_a_senior_handler_starts_a_round_or_reviews(client):

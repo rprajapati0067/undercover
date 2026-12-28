@@ -36,8 +36,9 @@ from backend.db import (
 from backend.diff import diff
 from backend.evaluations import scoreboard_row
 from backend.rule import RULE, keep_or_roll_back
-from backend.runs import WAITING, find_run
+from backend.runs import Failed, find_run
 from backend.scores import MEASURES
+from backend.work import WAITING, claim_the_slot, stop_round, stop_run
 
 router = APIRouter(prefix="/api")
 NEEDED = {"evaluation": 1, "held_out": 2}  # whole-set evaluations a version needs
@@ -49,14 +50,6 @@ LIKELY = 0.5  # a check the judge thinks more likely than not counts as yes
 class Review(BaseModel):
     decision: Literal["approve", "reject"]
     reason: str
-
-
-class HandlersReview(Review):
-    handler_id: str
-
-
-class NewRound(BaseModel):
-    handler_id: str
 
 
 class Stage(BaseModel):
@@ -437,28 +430,64 @@ def the_open_round(db: Connection) -> int | None:
     return db.execute(found).scalar()
 
 
-@router.post("/rounds", operation_id="start_round", status_code=202)
-def start_round(handler: Senior, db: Db) -> dict[str, Any]:
-    """Start a round of improvement, unless one is open."""
-    open_id = the_open_round(db)
-    if open_id is not None:
-        raise HTTPException(409, f"Round {open_id} is open. Stop it or let it finish")
-    return agent_service.start("start_round", {"handler_id": handler["handler_id"]})
+def new_round(db: Connection, handler_id: str) -> int:
+    """Create a round for the improver, with the settings and recipe in force."""
+    recipe = latest_recipe(db)
+    in_force = current_settings(db)
+    return db.execute(
+        insert(rounds)
+        .values(
+            stage="first_evaluations",
+            thread_id=f"round-{uuid.uuid4().hex[:12]}",
+            recipe_version=recipe["version"],
+            settings=json.dumps({k: in_force[k] for k in SETTINGS}),
+            started_by=handler_id,
+        )
+        .returning(rounds.c.round_id)
+    ).scalar_one()
 
 
-@router.post("/rounds/{round_id}/stop", operation_id="stop_round")
-def stop_round(round_id: int, _: Senior, db: Db) -> dict[str, Any]:
-    """Stop an open round; the current version stays as its verdict left it."""
-    open_round(db, round_id)
+def add_review(db: Connection, round_id: int, review: dict[str, str]) -> int:
+    """Record a handler's review of the waiting proposal, before the improver hears,
+    and return the proposal's number in the round."""
+    row = find_round(db, round_id)
+    proposal = loads(row["proposal"])
+    entry = review | {"kind": proposal["kind"], "at": now()}
+    reviews = [*json.loads(row["reviews"]), entry]
     change_round(
         db,
         round_id,
-        status="stopped",
-        stage="stopped",
-        progress=None,
+        stage="improver_working",
         proposal=None,
-        finished_at=now(),
+        reviews=json.dumps(reviews),
+        heard_at=now(),  # the round works again from now
     )
+    return len(reviews)
+
+
+@router.post("/rounds", operation_id="start_round", status_code=202)
+def start_round(handler: Senior, db: Db) -> dict[str, Any]:
+    """Start a round of improvement, unless a round is open or other work is going."""
+    # A round the agent didn't take is stopped with the reason
+    claim_the_slot(db)
+    open_id = the_open_round(db)
+    if open_id is not None:
+        raise HTTPException(409, f"Round {open_id} is open. Stop it or let it finish")
+    round_id = new_round(db, handler["handler_id"])
+    db.commit()
+    answer = agent_service.ask(
+        db,
+        {"operation": "work_round", "round_id": round_id},
+        lambda reason: stop_round(db, round_id, reason),
+    )
+    return answer | {"round_id": round_id}
+
+
+@router.post("/rounds/{round_id}/stop", operation_id="stop_round")
+def stop_a_round(round_id: int, handler: Senior, db: Db) -> dict[str, Any]:
+    """Stop an open round and its evaluation; the current version stays as it is."""
+    open_round(db, round_id)
+    stop_round(db, round_id, f"Stopped by {handler['name']}")
     return round_view(db, find_round(db, round_id))
 
 
@@ -468,39 +497,30 @@ def stop_round(round_id: int, _: Senior, db: Db) -> dict[str, Any]:
 def review_proposal(
     round_id: int, body: Review, handler: Senior, db: Db
 ) -> dict[str, Any]:
-    """Approve or reject the proposal a round waits on, through the agent."""
+    """Approve or reject the proposal a round waits on, unless other work is going."""
+    # The agent carries the round on; a review it didn't take is taken off again
+    claim_the_slot(db)
     row = open_round(db, round_id)
     if row["stage"] not in WAITING:
         raise HTTPException(409, f"Round {round_id} isn't waiting for a review")
     if body.decision == "reject" and not body.reason.strip():
         raise HTTPException(422, "Say why you're rejecting it, for the improver")
-    sent = body.model_dump() | {"handler_id": handler["handler_id"]}
-    return agent_service.start("review_proposal", sent | {"round_id": round_id})
+    review = body.model_dump() | {"handler_id": handler["handler_id"]}
+    proposal_id = add_review(db, round_id, review)
+    db.commit()
+    before = {k: row[k] for k in ("stage", "proposal", "reviews", "heard_at")}
+    payload = {
+        "operation": "carry_round_on",
+        "round_id": round_id,
+        "proposal_id": proposal_id,
+    }
+    answer = agent_service.ask(
+        db, payload, lambda _: change_round(db, round_id, **before)
+    )
+    return answer | {"round_id": round_id}
 
 
 # The agent's records
-
-
-@router.post("/improver/rounds", operation_id="create_round", dependencies=[AgentKey])
-def create_round(body: NewRound, db: Db) -> dict[str, Any]:
-    """Create a round for the improver, with the settings and recipe in force."""
-    open_id = the_open_round(db)
-    if open_id is not None:
-        raise HTTPException(409, f"Round {open_id} is open")
-    recipe = latest_recipe(db)
-    in_force = current_settings(db)
-    round_id = db.execute(
-        insert(rounds)
-        .values(
-            stage="first_evaluations",
-            thread_id=f"round-{uuid.uuid4().hex[:12]}",
-            recipe_version=recipe["version"],
-            settings=json.dumps({k: in_force[k] for k in SETTINGS}),
-            started_by=body.handler_id,
-        )
-        .returning(rounds.c.round_id)
-    ).scalar_one()
-    return get_round(round_id, db)
 
 
 @router.get(
@@ -562,29 +582,6 @@ def record_proposal(round_id: int, body: Proposal, db: Db) -> dict[str, str]:
     stage = "change_waiting" if body.kind == "change" else "recipe_waiting"
     change_round(
         db, round_id, stage=stage, progress=None, proposal=json.dumps(proposal)
-    )
-    return {"status": "recorded"}
-
-
-@router.post(
-    "/improver/rounds/{round_id}/reviews",
-    operation_id="record_review",
-    dependencies=[AgentKey],
-)
-def record_review(round_id: int, body: HandlersReview, db: Db) -> dict[str, str]:
-    """Record a handler's review of the waiting proposal, before the improver hears."""
-    row = open_round(db, round_id)
-    proposal = loads(row["proposal"])
-    if proposal is None:
-        raise HTTPException(409, f"Round {round_id} has no proposal waiting")
-    review = body.model_dump() | {"kind": proposal["kind"], "at": now()}
-    reviews = [*json.loads(row["reviews"]), review]
-    change_round(
-        db,
-        round_id,
-        stage="improver_working",
-        proposal=None,
-        reviews=json.dumps(reviews),
     )
     return {"status": "recorded"}
 
@@ -724,6 +721,30 @@ def decide_round(round_id: int, db: Db) -> dict[str, Any]:
 
 
 @router.post(
+    "/improver/rounds/{round_id}/heard",
+    operation_id="hear_from_round",
+    dependencies=[AgentKey],
+)
+def hear_from_round(round_id: int, db: Db) -> dict[str, str]:
+    """Hear from the agent that it's still working a round, and its evaluation."""
+    find_round(db, round_id)
+    change_round(db, round_id, heard_at=now())
+    return {"status": "heard"}
+
+
+@router.post(
+    "/improver/rounds/{round_id}/fail",
+    operation_id="fail_round",
+    dependencies=[AgentKey],
+)
+def fail_round(round_id: int, body: Failed, db: Db) -> dict[str, Any]:
+    """Stop a round whose work failed, and its evaluation, with the reason."""
+    find_round(db, round_id)
+    stop_round(db, round_id, body.reason)
+    return round_view(db, find_round(db, round_id))
+
+
+@router.post(
     "/improver/rounds/{round_id}/finish",
     operation_id="finish_round",
     dependencies=[AgentKey],
@@ -764,6 +785,6 @@ def may_start_claim(run_id: int, db: Db) -> dict[str, Any]:
     """Say whether a run may start another claim; one that may not is stopped."""
     run = find_run(db, run_id)
     why = may_start(db, run)
-    if why is not None and run["status"] == "running":
-        db.execute(update(runs).where(runs.c.run_id == run_id).values(status="stopped"))
+    if why is not None:
+        stop_run(db, run_id, why)
     return {"go": why is None, "why": why}

@@ -15,9 +15,16 @@ test("starting an evaluation reaches the agent", async ({ page, request }) => {
   await page.getByLabel("Claim agents at once").fill("5");
   await page.getByRole("button", { name: "Start evaluation" }).click();
   await expect(page.getByRole("status")).toHaveText("Started.");
-  const started = await request.get(`${standIn}/api/started`);
-  expect(await started.json()).toContainEqual({
-    operation: "start_evaluation",
+  const started = (await (
+    await request.get(`${standIn}/api/started`)
+  ).json()) as { operation: string; run_id: number }[];
+  const asked = started.at(-1);
+  expect(asked?.operation).toBe("work_run");
+  const run = await request.get(`/api/runs/${String(asked?.run_id)}`, {
+    headers: agent,
+  });
+  expect(await run.json()).toMatchObject({
+    kind: "evaluation",
     concurrency: 5,
     set_name: "held_out",
     tiny: true,
@@ -32,7 +39,6 @@ test("the scoreboard shows an evaluation played out through the API", async ({
   const queue: unknown = await (
     await request.get("/api/claims", { headers: dana })
   ).json();
-  await request.post("/api/runs/stop", { headers: agent });
   const run = await request.post("/api/runs", {
     headers: agent,
     data: {

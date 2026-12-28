@@ -8,7 +8,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from agent import checkpoint, direct, entrypoint, improver, main, tools, tracing
 from agent import improver_api as api
 from conftest import BEARER as KEY
-from conftest import DANA, StubModel, idle
+from conftest import DANA, StubModel, idle, open_a_round, review_a_round
 
 OLD = {
     "accuracy": 0.70,
@@ -68,7 +68,7 @@ def rounds(agent_backend, scores, monkeypatch):
 
 
 def start(client):
-    return api.create_round("HND-01")["round_id"]
+    return open_a_round(client)["round_id"]
 
 
 def test_a_round_runs_the_first_evaluations_then_waits_on_a_proposal(rounds):
@@ -95,7 +95,7 @@ def test_an_approved_change_is_evaluated_kept_and_the_recipe_reviewed(rounds):
     by_version[2] = OLD | {"accuracy": 0.82}
     round_id = start(client)
     improver.first_stretch(round_id, model(call("propose_change", **CHANGE)))
-    api.record_review(round_id, APPROVE)
+    review_a_round(round_id, APPROVE)
     recipe = {"recipe": "1. Read the results.", "reason": "Shorter"}
     llm = model(call("run_evaluation"), call("propose_recipe", **recipe))
     told = improver.resume(round_id, APPROVE, llm)
@@ -108,7 +108,7 @@ def test_an_approved_change_is_evaluated_kept_and_the_recipe_reviewed(rounds):
     ran = [m for m in llm.seen[1] if isinstance(m, ToolMessage)][-1].text
     assert ran.startswith("Kept version 2: accuracy improved by more than the noise")
     assert client.get("/api/configurations").json()["current"] == 2
-    api.record_review(round_id, APPROVE)
+    review_a_round(round_id, APPROVE)
     assert (
         improver.resume(round_id, APPROVE, model("Done."))
         == f"Round {round_id} finished"
@@ -125,7 +125,7 @@ def test_a_rejections_reason_reaches_the_improver(rounds):
     round_id = start(client)
     improver.first_stretch(round_id, model(call("propose_change", **CHANGE)))
     reject = {"decision": "reject", "reason": "Name no claim", "handler_id": "HND-01"}
-    api.record_review(round_id, reject)
+    review_a_round(round_id, reject)
     llm = model("I'll stop here.")
     assert improver.resume(round_id, reject, llm) == f"Round {round_id} finished"
     answer = [m for m in llm.seen[0] if isinstance(m, ToolMessage)][-1]
@@ -174,7 +174,7 @@ def test_an_evaluation_the_round_cant_afford_rolls_the_version_back(
     client, _, evaluations = rounds
     round_id = start(client)
     improver.first_stretch(round_id, model(call("propose_change", **CHANGE)))
-    api.record_review(round_id, APPROVE)
+    review_a_round(round_id, APPROVE)
     monkeypatch.setattr(api, "plan_evaluations", lambda *_: "Refused: too dear")
     llm = model(call("run_evaluation"), "Stop.")
     improver.resume(round_id, APPROVE, llm)
@@ -205,61 +205,66 @@ def test_the_improver_ends_when_its_round_is_stopped(rounds):
     client, _, _ = rounds
     round_id = start(client)
     improver.first_stretch(round_id, model(call("propose_change", **CHANGE)))
-    api.record_review(round_id, APPROVE)
+    review_a_round(round_id, APPROVE)
     client.post(f"/api/rounds/{round_id}/stop", headers=DANA)
     assert improver.resume(round_id, APPROVE, model()) == f"Round {round_id} is stopped"
     guard = improver.RoundGuard(round_id)
     assert guard.before_model({}, None) == {"jump_to": "end"}
 
 
-def review(round_id):
-    return {"operation": "review_proposal", "round_id": round_id} | APPROVE
-
-
-def test_an_approval_refused_while_a_dispatch_runs_records_nothing(rounds):
-    client, _, _ = rounds
-    round_id = start(client)
-    improver.first_stretch(round_id, model(call("propose_change", **CHANGE)))
-    with TestClient(entrypoint.app) as agent:
-        agent.post("/invocations", json={"operation": "health"})
-        entrypoint.busy.acquire()
-        try:
-            answer = agent.post("/invocations", json=review(round_id), headers=KEY)
-        finally:
-            entrypoint.busy.release()
-    assert answer.json() == {
-        "refused": "A dispatch, evaluation or round is already running"
-    }
-    shown = client.get("/api/improvement").json()["round"]
-    assert (shown["stage"], shown["reviews"]) == ("change_waiting", [])
-
-
-def test_the_agent_starts_a_round_and_carries_it_on_after_a_review(rounds, monkeypatch):
+def test_the_agent_works_a_round_and_carries_it_on_with_the_review_it_reads(
+    rounds, monkeypatch
+):
     client, _, _ = rounds
     worked = []
     monkeypatch.setattr(improver, "first_stretch", lambda r: worked.append(r) or "")
     monkeypatch.setattr(
         improver, "resume", lambda r, review: worked.append(review) or ""
     )
-    begin = {"operation": "start_round", "handler_id": "HND-01"}
+    round_id = start(client)
+    path = f"/api/improver/rounds/{round_id}"
+    carry_on = {"operation": "carry_round_on", "round_id": round_id, "proposal_id": 1}
     with TestClient(entrypoint.app) as agent:
-        started = agent.post("/invocations", json=begin, headers=KEY)
-        assert started.json() == {"accepted": True}
+        work = {"operation": "work_round", "round_id": round_id}
+        assert agent.post("/invocations", json=work, headers=KEY).json() == {
+            "accepted": True
+        }
         idle()
-        round_id = client.get("/api/improvement").json()["round"]["round_id"]
-        again = agent.post("/invocations", json=begin, headers=KEY)
-        assert "refused" in again.json()
-        client.post(
-            f"/api/improver/rounds/{round_id}/proposal",
-            json={"kind": "change", "args": CHANGE},
-        )
-        reviewed = agent.post("/invocations", json=review(round_id), headers=KEY)
-        assert reviewed.json() == {"accepted": True}
+        early = agent.post("/invocations", json=carry_on, headers=KEY)
+        assert early.json() == {
+            "refused": f"Round {round_id} isn't working on a review"
+        }
+        client.post(f"{path}/proposal", json={"kind": "change", "args": CHANGE})
+        reject = {"decision": "reject", "reason": "Too vague", "handler_id": "HND-01"}
+        review_a_round(round_id, reject)
+        wrong = carry_on | {"proposal_id": 2}
+        assert "refused" in agent.post("/invocations", json=wrong, headers=KEY).json()
+        carried = agent.post("/invocations", json=carry_on, headers=KEY)
+        assert carried.json() == {"accepted": True}
         idle()
-        not_waiting = agent.post("/invocations", json=review(round_id), headers=KEY)
-        assert "refused" in not_waiting.json()
-    assert worked == [round_id, APPROVE]
-    assert not entrypoint.busy.locked()
+        client.post(f"/api/rounds/{round_id}/stop", headers=DANA)
+        stopped = agent.post("/invocations", json=work, headers=KEY)
+        assert stopped.json() == {"refused": f"Round {round_id} isn't open"}
+    assert worked == [round_id, {"decision": "reject", "reason": "Too vague"}]
+
+
+def test_a_round_whose_work_fails_is_stopped_with_its_reason(rounds, monkeypatch):
+    client, _, _ = rounds
+
+    def fails(round_id):
+        raise RuntimeError("the improver broke")
+
+    monkeypatch.setattr(improver, "first_stretch", fails)
+    round_id = start(client)
+    with TestClient(entrypoint.app) as agent:
+        work = {"operation": "work_round", "round_id": round_id}
+        agent.post("/invocations", json=work, headers=KEY)
+        idle()
+    shown = client.get(f"/api/improver/rounds/{round_id}").json()
+    assert shown["status"] == "stopped"
+    assert shown["stop_reason"] == (
+        "The agent's work failed: RuntimeError: the improver broke"
+    )
 
 
 def test_the_claim_agent_cant_reach_the_scores_or_the_handlers_decisions():

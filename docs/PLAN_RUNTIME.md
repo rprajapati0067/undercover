@@ -185,12 +185,12 @@ What's still open from earlier builds:
 
 **Done when:**
 
-- [ ] Tests: a second start refused while a dispatch, an evaluation or a working round is going, with a 409 that names it; a round waiting for review doesn't block a dispatch; two starts at the same moment, of which one goes through (on SQLite in the tests, with the lock's update checked); a start after the work went quiet for five minutes, which marks it stopped with "The agent stopped answering" and goes ahead
-- [ ] Tests: a start the agent didn't take leaves the run stopped with its reason, a new round stopped, and a review taken off so the proposal waits again; a timeout leaves the work going; a failed run stops only itself; a failed round stops itself and its evaluation; a resume runs beside a dispatch
-- [ ] Tests: the agent refuses `work_run` on a run that isn't running and `work_round` on a round that isn't open; `carry_round_on` reads the review from the app; the ticker tells the app every minute (with a short interval in the test)
-- [ ] The end-to-end tests pass with the app creating runs, rounds and reviews
-- [ ] With `npm run dev` running: a dispatch from the dashboard works the queue, and starting another while it runs is refused on the dashboard with the message naming the running dispatch
-- [ ] `docs/SPEC.md`, `docs/TECH_STACK.md`, `docs/PROCESS.md`, `docs/CODE_STANDARDS.md` and `docs/STATUS.md` describe the product as it now is; `npm run check` passes with `.env` moved aside; committed
+- [x] Tests: a second start refused while a dispatch, an evaluation or a working round is going, with a 409 that names it; a round waiting for review doesn't block a dispatch; two starts at the same moment, of which one goes through (on SQLite in the tests, with the lock's update checked); a start after the work went quiet for five minutes, which marks it stopped with "The agent stopped answering" and goes ahead
+- [x] Tests: a start the agent didn't take leaves the run stopped with its reason, a new round stopped, and a review taken off so the proposal waits again; a timeout leaves the work going; a failed run stops only itself; a failed round stops itself and its evaluation; a resume runs beside a dispatch
+- [x] Tests: the agent refuses `work_run` on a run that isn't running and `work_round` on a round that isn't open; `carry_round_on` reads the review from the app; the ticker tells the app every minute (with a short interval in the test)
+- [x] The end-to-end tests pass with the app creating runs, rounds and reviews
+- [ ] (With the live runs) With `npm run dev` running: a dispatch from the dashboard works the queue, and starting another while it runs is refused on the dashboard with the message naming the running dispatch
+- [x] `docs/SPEC.md`, `docs/TECH_STACK.md`, `docs/PROCESS.md`, `docs/CODE_STANDARDS.md` and `docs/STATUS.md` describe the product as it now is; `npm run check` passes with `.env` moved aside; committed
 
 ## After Phase 4: the live runs
 
