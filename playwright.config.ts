@@ -14,7 +14,8 @@ export default defineConfig({
   webServer: [
     {
       command: "node e2e/agent-standin.mjs",
-      url: "http://127.0.0.1:8003/api/health",
+      url: "http://127.0.0.1:8003/ping",
+      env: { UNDERCOVER_API_KEY: AGENT_KEY },
       reuseExistingServer: false,
     },
     {
@@ -29,6 +30,7 @@ export default defineConfig({
       env: {
         UNDERCOVER_DB: "e2e/test.db",
         UNDERCOVER_AGENT: "http://127.0.0.1:8003",
+        UNDERCOVER_AGENT_RUNTIME: "",
         VITE_SUPABASE_URL: outside,
         JUDGE_URL: outside,
         OPENROUTER_API_KEY: "e2e",

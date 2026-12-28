@@ -138,7 +138,7 @@ What's still open from earlier builds:
 
 **Done when:**
 
-- [ ] Tests through Starlette's `TestClient`, with stand-ins for the work and for Identity:
+- [x] Tests through Starlette's `TestClient`, with stand-ins for the work and for Identity:
   - importing `agent.entrypoint` opens nothing and fetches nothing
   - on Runtime, the first request fetches each credential into its setting once, and later requests fetch nothing
   - each operation accepts work, and each refuses as the service did
@@ -147,12 +147,12 @@ What's still open from earlier builds:
   - a request without the key gets a 401 off Runtime, and goes through on Runtime
   - the health check without the key answers `{"healthy": true}`
   - getting ready that fails answers the error, and the next request tries again
-- [ ] Tests of the app's two routes, with stand-ins: the key on the laptop route, and a new session id of at least 33 characters on the Runtime route. On both: the payload sent; an acceptance; a refusal passed on as a 409; a failed connection; an error answer; and a timeout or an answer cut off that changes nothing
-- [ ] A test that the checkpoint pool has prepared statements off
-- [ ] `npm run check` passes with `.env` moved aside, including `check:runtime`
-- [ ] With `npm run dev` stopped: `uv run --env-file .env --isolated --only-group runtime python -m runtime.main` serves on port 8080, and `{"operation": "health"}` posted to its `/invocations` with the key answers `{"healthy": true}`
-- [ ] With `npm run dev` running: a sign-off on the dashboard still pays the claim and ends the agent's work through `/invocations`
-- [ ] `docs/TECH_STACK.md` (the agent and its Deployment section), `docs/PROCESS.md` and `docs/CODE_STANDARDS.md` describe the AgentCore app; STATUS updated; committed
+- [x] Tests of the app's two routes, with stand-ins: the key on the laptop route, and a new session id of at least 33 characters on the Runtime route. On both: the payload sent; an acceptance; a refusal passed on as a 409; a failed connection; an error answer; and a timeout or an answer cut off that changes nothing
+- [x] A test that the checkpoint pool has prepared statements off
+- [x] `npm run check` passes with `.env` moved aside, including `check:runtime`
+- [x] With `npm run dev` stopped: `uv run --env-file .env --isolated --only-group runtime python -m runtime.main` serves on port 8080, and `{"operation": "health"}` posted to its `/invocations` with the key answers `{"healthy": true}`
+- [ ] (With the live runs) With `npm run dev` running: a sign-off on the dashboard still pays the claim and ends the agent's work through `/invocations`
+- [x] `docs/TECH_STACK.md` (the agent and its Deployment section), `docs/PROCESS.md` and `docs/CODE_STANDARDS.md` describe the AgentCore app; STATUS updated; committed
 
 ## Phase 4: the app keeps one run at a time (Step 4)
 

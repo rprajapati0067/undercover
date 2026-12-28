@@ -170,17 +170,19 @@ def test_sign_off_reaches_the_agent_once_saved(client, new_run, monkeypatch):
     held(client, new_run)
     seen = []
 
-    def post(url, timeout):
+    def post(url, json, headers, timeout):
         with engine().connect() as db:  # a new connection sees only what is saved
             status = db.execute(
                 select(claims.c.status).where(claims.c.claim_id == "CLM-1001")
             ).scalar()
-        seen.append((url, status))
+        seen.append((url, json, status))
+        return httpx.Response(200, json={"accepted": True})
 
     monkeypatch.setattr(httpx, "post", post)
     monkeypatch.setenv("UNDERCOVER_AGENT", "http://agent.test")
     client.post("/api/claims/CLM-1001/signoff", headers=DANA)
-    assert seen == [("http://agent.test/api/claims/CLM-1001/resume", "decided")]
+    resume = {"operation": "resume_claim", "claim_id": "CLM-1001"}
+    assert seen == [("http://agent.test/invocations", resume, "decided")]
 
 
 def test_sign_off_stands_when_the_agent_is_away(client, new_run):

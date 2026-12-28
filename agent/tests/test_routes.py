@@ -4,9 +4,11 @@ import boto3
 import httpx
 import pytest
 from langchain_core.messages import AIMessage
+from pydantic import TypeAdapter
 
-from agent import check, direct, gateway, main, tools
+from agent import check, direct, gateway, main, payout_inputs, tools
 from agent.mcp_call import Refused
+from backend import payout
 from conftest import CONFIG, DANA, approval, ask, create_run
 
 CLAIM = tools.ClaimContext("CLM-1001", "POL-2001", "CUS-3001", "Tests")
@@ -182,3 +184,9 @@ def test_a_context_refusal_reaches_the_model_on_both_routes(gateway):
         refused = by_name(way)["read_section"]
         with pytest.raises(Refused, match="No section 99 in the claims_manual"):
             refused.invoke({"document": "claims_manual", "number": 99})
+
+
+def test_the_payout_tools_inputs_are_the_apps():
+    assert payout_inputs.Line.model_json_schema() == payout.Line.model_json_schema()
+    agents, apps = (TypeAdapter(m.Benefit) for m in (payout_inputs, payout))
+    assert agents.json_schema() == apps.json_schema()

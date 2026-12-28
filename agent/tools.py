@@ -12,7 +12,7 @@ from langchain_core.tools import BaseTool, tool
 from langgraph.store.base import BaseStore
 
 from agent import direct, gateway, memory
-from backend.payout import Benefit, Line
+from agent.payout_inputs import Benefit, Line
 
 APP = "undercover-app"
 CONTEXT = "undercover-context"

@@ -20,7 +20,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from sqlalchemy import update
 from starlette.concurrency import run_in_threadpool
 
-from agent import backend_api, checkpoint, direct, main, mcp_call
+from agent import backend_api, checkpoint, direct, entrypoint, main, mcp_call
 from backend import auth, improvement, judge
 from backend.db import claims, engine
 from backend.main import app
@@ -33,10 +33,12 @@ OUTSIDE_KEYS = (
     "LANGFUSE_SECRET_KEY",
     "LANGFUSE_BASE_URL",
     "MODEL_NAME",
+    "UNDERCOVER_AGENT_RUNTIME",
 )
 NO_AGENT = "http://127.0.0.1:9"
 API_KEY = "test-agent-key-0123456789abcdef0123456789abcdef"
 AGENT = {"X-API-Key": API_KEY}
+BEARER = {"Authorization": f"Bearer {API_KEY}"}  # the app's key, sent to the agent
 SIGNING_KEY = ec.generate_private_key(ec.SECP256R1())
 EMAILS = {
     "dana": "dana.whitfield@undercover.example",
@@ -361,3 +363,12 @@ def gateway(agent_backend, monkeypatch):
     with serve(standin.app) as address:
         monkeypatch.setenv("UNDERCOVER_GATEWAY_URL", f"{address}/mcp")
         yield standin
+
+
+def idle(seconds: float = 5.0) -> None:
+    """Wait until the agent's AgentCore app has no work going."""
+    deadline = time.monotonic() + seconds
+    while entrypoint.app.get_async_task_info()["active_count"]:
+        if time.monotonic() > deadline:
+            pytest.fail("The agent's work never finished")
+        time.sleep(0.01)

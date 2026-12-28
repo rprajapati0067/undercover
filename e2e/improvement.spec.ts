@@ -21,11 +21,11 @@ test("Dana starts a round, then approves the change the improver proposed", asyn
   await expect(page.getByText(/Started\. The first stage/)).toBeVisible();
   const started = await request.get(`${standIn}/api/started`);
   expect(await started.json()).toContainEqual({
-    path: "/api/rounds",
-    body: { handler_id: "HND-01" },
+    operation: "start_round",
+    handler_id: "HND-01",
   });
 
-  // The test plays the round out through the API, as the agent's service would
+  // The test plays the round out through the API, as the agent would
   const created = await request.post("/api/improver/rounds", {
     headers: agent,
     data: { handler_id: "HND-01" },
@@ -66,6 +66,7 @@ test("Dana starts a round, then approves the change the improver proposed", asyn
   await expect(page.getByText("Approved.")).toBeVisible();
   const reviewed = await request.get(`${standIn}/api/reviewed`);
   expect(await reviewed.json()).toContainEqual({
+    operation: "review_proposal",
     round_id,
     decision: "approve",
     reason: "",

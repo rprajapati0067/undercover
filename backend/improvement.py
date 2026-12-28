@@ -1,4 +1,4 @@
-"""The improver's rounds: what it reads, what the agent's service records for it,
+"""The improver's rounds: what it reads, what the agent records for it,
 and the verdict on each version it tries."""
 
 import json
@@ -443,7 +443,7 @@ def start_round(handler: Senior, db: Db) -> dict[str, Any]:
     open_id = the_open_round(db)
     if open_id is not None:
         raise HTTPException(409, f"Round {open_id} is open. Stop it or let it finish")
-    return agent_service.start("/api/rounds", {"handler_id": handler["handler_id"]})
+    return agent_service.start("start_round", {"handler_id": handler["handler_id"]})
 
 
 @router.post("/rounds/{round_id}/stop", operation_id="stop_round")
@@ -468,17 +468,17 @@ def stop_round(round_id: int, _: Senior, db: Db) -> dict[str, Any]:
 def review_proposal(
     round_id: int, body: Review, handler: Senior, db: Db
 ) -> dict[str, Any]:
-    """Approve or reject the proposal a round waits on, through the agent's service."""
+    """Approve or reject the proposal a round waits on, through the agent."""
     row = open_round(db, round_id)
     if row["stage"] not in WAITING:
         raise HTTPException(409, f"Round {round_id} isn't waiting for a review")
     if body.decision == "reject" and not body.reason.strip():
         raise HTTPException(422, "Say why you're rejecting it, for the improver")
     sent = body.model_dump() | {"handler_id": handler["handler_id"]}
-    return agent_service.start(f"/api/rounds/{round_id}/review", sent)
+    return agent_service.start("review_proposal", sent | {"round_id": round_id})
 
 
-# The agent's service's records
+# The agent's records
 
 
 @router.post("/improver/rounds", operation_id="create_round", dependencies=[AgentKey])

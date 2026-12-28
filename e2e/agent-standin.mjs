@@ -1,10 +1,13 @@
-// A stand-in for the agent's service in the end-to-end tests: it records each
-// resume, each start of a dispatch, evaluation or round, and each review.
+// A stand-in for the agent's AgentCore app in the end-to-end tests. It answers
+// /invocations as the agent does, refusing a request without the agent's key, and
+// records each payload by its operation: resumes, starts and reviews.
 import { createServer } from "node:http";
 
+const key = process.env.UNDERCOVER_API_KEY ?? "";
 const resumed = [];
 const started = [];
 const reviewed = [];
+const STARTS = ["start_dispatch", "start_evaluation", "start_round"];
 
 const send = (response, status, body) => {
   response.writeHead(status, { "Content-Type": "application/json" });
@@ -17,31 +20,30 @@ const read = async (request) => {
   return JSON.parse(text);
 };
 
+const record = (payload) => {
+  if (payload.operation === "resume_claim") resumed.push(payload.claim_id);
+  else if (payload.operation === "review_proposal") reviewed.push(payload);
+  else if (STARTS.includes(payload.operation)) started.push(payload);
+};
+
 createServer(async (request, response) => {
   const url = request.url ?? "";
-  const match = /^\/api\/claims\/([^/]+)\/resume$/.exec(url);
-  const review = /^\/api\/rounds\/(\d+)\/review$/.exec(url);
-  if (request.method === "POST" && review) {
-    reviewed.push({ round_id: Number(review[1]), ...(await read(request)) });
-    send(response, 202, { status: "accepted" });
-  } else if (request.method === "POST" && match) {
-    resumed.push(match[1]);
-    send(response, 202, { status: "accepted" });
-  } else if (
-    request.method === "POST" &&
-    ["/api/dispatches", "/api/evaluations", "/api/rounds"].includes(url)
-  ) {
-    started.push({ path: url, body: await read(request) });
-    send(response, 202, { status: "accepted" });
+  if (request.method === "POST" && url === "/invocations") {
+    if (request.headers.authorization !== `Bearer ${key}`) {
+      send(response, 401, { error: "The agent's key is missing or wrong" });
+      return;
+    }
+    record(await read(request));
+    send(response, 200, { accepted: true });
+  } else if (url === "/ping") {
+    send(response, 200, { status: "Healthy" });
   } else if (url === "/api/resumed") {
     send(response, 200, resumed);
   } else if (url === "/api/reviewed") {
     send(response, 200, reviewed);
   } else if (url === "/api/started") {
     send(response, 200, started);
-  } else if (url === "/api/health") {
-    send(response, 200, { status: "ok" });
   } else {
-    send(response, 404, { detail: "Not found" });
+    send(response, 404, { error: "Not found" });
   }
 }).listen(8003, "127.0.0.1");

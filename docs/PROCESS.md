@@ -1,12 +1,12 @@
 # Process
 
-`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run dev` starts the backend, the agent's service and the dashboard, passing them `.env` from the repo root, so they use Supabase and Langfuse. `npm run seed` reseeds Supabase. `npm run build` builds the dashboard into `dashboard/dist`, which the backend then serves at `/`.
+`uv sync` and `npm install` at the repo root install everything, including a git pre-commit hook. `npm run dev` starts the backend, the agent's AgentCore app on port 8080 (stop Lab 1's `agentcore dev` first, which uses the same port), the context layer and the dashboard, passing them `.env` from the repo root, so they use Supabase and Langfuse. `npm run seed` reseeds Supabase. `npm run build` builds the dashboard into `dashboard/dist`, which the backend then serves at `/`.
 
 `npm run check` runs every check:
 
-- Python: ruff (lint and format), pyright, pytest with 80% coverage, and an import of the backend with only the `server` group installed, in a temporary environment
+- Python: ruff (lint and format), pyright, pytest with 80% coverage, and imports, each in a temporary environment, of the backend with only the `server` group installed, of the context layer with only the `context` group, and of `runtime.main` with only the `runtime` group
 - TypeScript: ESLint, Prettier, tsc, and vitest with 80% coverage
-- Playwright end-to-end tests, with a stand-in for the agent's service on port 8003 and one for Supabase Auth and the judge on port 8004
+- Playwright end-to-end tests, with a stand-in for the agent's AgentCore app on port 8003 and one for Supabase Auth and the judge on port 8004
 
 `npm run check` never reads `.env`: it needs no Supabase, Langfuse or OpenRouter, and runs on SQLite, stub models and a stub judge. The tests sign tokens with a key of their own and never call Supabase Auth, and give the backend an API key of their own.
 

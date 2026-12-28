@@ -5,9 +5,10 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, ToolMessage
 
-from agent import checkpoint, direct, improver, main, service, tools, tracing
+from agent import checkpoint, direct, entrypoint, improver, main, tools, tracing
 from agent import improver_api as api
-from conftest import DANA, StubModel
+from conftest import BEARER as KEY
+from conftest import DANA, StubModel, idle
 
 OLD = {
     "accuracy": 0.70,
@@ -211,50 +212,54 @@ def test_the_improver_ends_when_its_round_is_stopped(rounds):
     assert guard.before_model({}, None) == {"jump_to": "end"}
 
 
+def review(round_id):
+    return {"operation": "review_proposal", "round_id": round_id} | APPROVE
+
+
 def test_an_approval_refused_while_a_dispatch_runs_records_nothing(rounds):
     client, _, _ = rounds
     round_id = start(client)
     improver.first_stretch(round_id, model(call("propose_change", **CHANGE)))
-    service.busy.acquire()
-    try:
-        with TestClient(service.app) as agent_service:
-            path = f"/api/rounds/{round_id}/review"
-            response = agent_service.post(path, json=APPROVE)
-    finally:
-        service.busy.release()
-    assert response.status_code == 409
-    assert (
-        response.json()["detail"]
-        == "A dispatch, evaluation or round is already running"
-    )
+    with TestClient(entrypoint.app) as agent:
+        agent.post("/invocations", json={"operation": "health"})
+        entrypoint.busy.acquire()
+        try:
+            answer = agent.post("/invocations", json=review(round_id), headers=KEY)
+        finally:
+            entrypoint.busy.release()
+    assert answer.json() == {
+        "refused": "A dispatch, evaluation or round is already running"
+    }
     shown = client.get("/api/improvement").json()["round"]
     assert (shown["stage"], shown["reviews"]) == ("change_waiting", [])
 
 
-def test_the_service_starts_a_round_and_carries_it_on_after_a_review(
-    rounds, monkeypatch
-):
+def test_the_agent_starts_a_round_and_carries_it_on_after_a_review(rounds, monkeypatch):
     client, _, _ = rounds
     worked = []
     monkeypatch.setattr(improver, "first_stretch", lambda r: worked.append(r) or "")
     monkeypatch.setattr(
         improver, "resume", lambda r, review: worked.append(review) or ""
     )
-    with TestClient(service.app) as agent_service:
-        started = agent_service.post("/api/rounds", json={"handler_id": "HND-01"})
-        round_id = started.json()["round_id"]
-        again = agent_service.post("/api/rounds", json={"handler_id": "HND-01"})
-        assert again.status_code == 409
+    begin = {"operation": "start_round", "handler_id": "HND-01"}
+    with TestClient(entrypoint.app) as agent:
+        started = agent.post("/invocations", json=begin, headers=KEY)
+        assert started.json() == {"accepted": True}
+        idle()
+        round_id = client.get("/api/improvement").json()["round"]["round_id"]
+        again = agent.post("/invocations", json=begin, headers=KEY)
+        assert "refused" in again.json()
         client.post(
             f"/api/improver/rounds/{round_id}/proposal",
             json={"kind": "change", "args": CHANGE},
         )
-        reviewed = agent_service.post(f"/api/rounds/{round_id}/review", json=APPROVE)
-        assert reviewed.status_code == 202
-        not_waiting = agent_service.post(f"/api/rounds/{round_id}/review", json=APPROVE)
-        assert not_waiting.status_code == 409
+        reviewed = agent.post("/invocations", json=review(round_id), headers=KEY)
+        assert reviewed.json() == {"accepted": True}
+        idle()
+        not_waiting = agent.post("/invocations", json=review(round_id), headers=KEY)
+        assert "refused" in not_waiting.json()
     assert worked == [round_id, APPROVE]
-    assert not service.busy.locked()
+    assert not entrypoint.busy.locked()
 
 
 def test_the_claim_agent_cant_reach_the_scores_or_the_handlers_decisions():

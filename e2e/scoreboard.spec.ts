@@ -8,10 +8,7 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
-test("starting an evaluation reaches the agent's service", async ({
-  page,
-  request,
-}) => {
+test("starting an evaluation reaches the agent", async ({ page, request }) => {
   await page.goto("/#/scoreboard");
   await page.getByLabel("Set").selectOption({ label: "Held-out set" });
   await page.getByLabel("Only the five tiny claims").check();
@@ -20,8 +17,10 @@ test("starting an evaluation reaches the agent's service", async ({
   await expect(page.getByRole("status")).toHaveText("Started.");
   const started = await request.get(`${standIn}/api/started`);
   expect(await started.json()).toContainEqual({
-    path: "/api/evaluations",
-    body: { concurrency: 5, set_name: "held_out", tiny: true },
+    operation: "start_evaluation",
+    concurrency: 5,
+    set_name: "held_out",
+    tiny: true,
   });
 });
 

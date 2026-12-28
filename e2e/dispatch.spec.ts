@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
-test("starting a dispatch reaches the agent's service with N", async ({
+test("starting a dispatch reaches the agent with N", async ({
   page,
   request,
 }) => {
@@ -18,8 +18,8 @@ test("starting a dispatch reaches the agent's service with N", async ({
   await expect(page.getByRole("status")).toHaveText("Started.");
   const started = await request.get(`${standIn}/api/started`);
   expect(await started.json()).toContainEqual({
-    path: "/api/dispatches",
-    body: { concurrency: 7 },
+    operation: "start_dispatch",
+    concurrency: 7,
   });
 });
 
