@@ -1,17 +1,28 @@
+import time
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from agent import backend_api, dispatcher, main, service
+from agent import backend_api, heartbeat, main, service
 from conftest import DANA, approval, create_run
 
 
-def held(client, claim_id, stub):
+def held(client, claim_id, stub, sign_off=True):
     run_id = create_run(client)
     body = {"run_id": run_id, "thread_id": f"{claim_id}-t"}
     client.post(f"/api/claims/{claim_id}/start", json=body)
     main.run(claim_id, f"{claim_id}-t", None, stub(*approval(1500.0), "Approved."))
-    client.post(f"/api/claims/{claim_id}/signoff", headers=DANA)
+    if sign_off:
+        client.post(f"/api/claims/{claim_id}/signoff", headers=DANA)
+
+
+def send_back(client, claim_id, note="Check what the airline paid."):
+    sent = client.post(
+        f"/api/claims/{claim_id}/sendback", json={"note": note}, headers=DANA
+    )
+    assert sent.status_code == 200, sent.text
+    return sent.json()
 
 
 def claim(client, claim_id):
@@ -45,17 +56,35 @@ def test_the_service_refuses_to_resume_a_claim_that_isnt_paused(
     assert waiting.json()["detail"] == "CLM-1003 isn't paused for a handler's answer"
 
 
-def test_a_claim_is_marked_as_resuming_while_the_service_carries_it_on(monkeypatch):
-    seen = []
+def test_a_resume_takes_a_sent_back_claim_and_tells_the_app_it_works(
+    agent_backend, stub, monkeypatch
+):
+    held(agent_backend, "CLM-1004", stub, sign_off=False)
+    send_back(agent_backend, "CLM-1004")
+    heard = []
 
     def carry_on(claim_id, run_id, current):
-        seen.append(set(dispatcher.resuming))
+        heard.append(claim(agent_backend, claim_id))
         return f"{claim_id}: done"
 
     monkeypatch.setattr(service, "carry_on", carry_on)
-    service.carry_on_traced("CLM-1003")
-    assert seen == [{"CLM-1003"}]
-    assert dispatcher.resuming == set()
+    service.carry_on_traced("CLM-1004")
+    [taken] = heard
+    assert taken["status"] == "in_progress"
+    service.carry_on_traced("CLM-1004")  # taken already: only the first caller
+    assert len(heard) == 2  # an in-progress claim is carried on, not taken again
+
+
+def test_the_heartbeat_tells_the_app_while_the_work_goes_on(monkeypatch):
+    told = []
+    monkeypatch.setattr(heartbeat, "call", lambda method, path: told.append(path))
+    with heartbeat.heartbeat("/api/claims/CLM-1004/heard", every=0.01):
+        time.sleep(0.1)
+    count = len(told)
+    time.sleep(0.05)
+    assert count >= 3
+    assert len(told) == count  # stops once the work has ended
+    assert set(told) == {"/api/claims/CLM-1004/heard"}
 
 
 def test_a_dispatch_is_started_with_n_and_the_model(agent_backend, monkeypatch):

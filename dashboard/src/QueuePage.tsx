@@ -161,6 +161,7 @@ const STATUS_ORDER: ClaimStatus[] = [
   "waiting",
   "in_progress",
   "awaiting_signoff",
+  "sent_back",
   "decided",
   "handler",
 ];

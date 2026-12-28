@@ -1,5 +1,10 @@
 export type ClaimStatus =
-  "waiting" | "in_progress" | "awaiting_signoff" | "decided" | "handler";
+  | "waiting"
+  | "in_progress"
+  | "awaiting_signoff"
+  | "sent_back"
+  | "decided"
+  | "handler";
 
 export interface Outcome {
   claim_id: string;
@@ -68,6 +73,20 @@ export interface ClaimDetail extends Outcome {
     trip: { destination: string; departs_on: string; returns_on: string };
   };
   customer: { name: string };
+  sent_back: SentBackDecision[];
+}
+
+export interface SentBackDecision {
+  sent_back_id: number;
+  decision: "approve" | "decline" | "refer";
+  payout: number | null;
+  reason: string | null;
+  section: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  note: string;
+  sent_back_by_name: string;
+  sent_back_at: string;
 }
 
 export interface SourceFile {
@@ -85,6 +104,7 @@ export interface Step {
     | "lookup"
     | "memory_search"
     | "memory_save"
+    | "note"
     | "refusal"
     | "reply"
     | "error";
@@ -395,6 +415,7 @@ export const claimStatusLabels: Record<ClaimStatus, string> = {
   waiting: "Waiting",
   in_progress: "In progress",
   awaiting_signoff: "Waiting for sign-off",
+  sent_back: "Sent back",
   decided: "Decided",
   handler: "Left for a handler",
 };
@@ -427,6 +448,7 @@ export const stepLabels = {
   lookup: "Lookup",
   memory_search: "Memory search",
   memory_save: "Saved to memory",
+  note: "Handler's note",
   refusal: "Refused",
   reply: "Reply",
   error: "Error",

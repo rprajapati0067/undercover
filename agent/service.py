@@ -16,8 +16,9 @@ from agent import improver, tracing
 from agent import improver_api as rounds
 from agent.backend_api import BackendError, call
 from agent.checkpoint import checkpointer
-from agent.dispatcher import dispatch, resuming
-from agent.main import carry_on, paused
+from agent.dispatcher import dispatch
+from agent.heartbeat import heartbeat
+from agent.main import carry_on, paused, take
 
 MAX_AGENTS = 25
 BACKEND_WAIT = 60  # seconds to wait for the backend when both start together
@@ -73,12 +74,15 @@ class Review(BaseModel):
 
 
 def carry_on_traced(claim_id: str) -> None:
-    """Carry a claim on, tracing it in Langfuse; a dispatch skips it meanwhile."""
-    resuming.add(claim_id)
-    try:
+    """Resume a paused claim, taking it first if it was sent back, and tell the app
+    every minute while it works, so a dispatch leaves it alone; traced in Langfuse."""
+    if call("GET", f"/api/claims/{claim_id}")["status"] == "sent_back":
+        refused = take(claim_id, None)
+        if refused:
+            print(refused, flush=True)
+            return
+    with heartbeat(f"/api/claims/{claim_id}/heard"):
         print(carry_on(claim_id, None, current=True), flush=True)
-    finally:
-        resuming.discard(claim_id)
     tracing.flush()
 
 

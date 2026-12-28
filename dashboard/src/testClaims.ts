@@ -60,6 +60,7 @@ export function detail(
       },
     },
     customer: { name: "Maya Patel" },
+    sent_back: [],
     ...extra,
   } satisfies ClaimDetail;
 }

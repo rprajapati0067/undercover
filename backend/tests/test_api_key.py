@@ -22,6 +22,7 @@ EXPECTED = {
         "start_claim", "record_decision", "pay_claim", "calculate_payout",
         "fail_claim", "hold_for_signoff", "add_step", "record_usage",
         "get_claim_configuration", "get_current_configuration",
+        "take_sent_back_claim", "hear_from_resume",
         "get_policy", "get_claim_history", "create_run", "stop_runs",
         "take_run_claims", "finish_run", "may_start_claim", "create_round",
         "get_round", "read_results", "set_round_stage", "record_proposal",
@@ -41,7 +42,7 @@ EXPECTED = {
     },
     "senior handler": {
         "sign_off", "change_settings", "start_round", "stop_round",
-        "review_proposal",
+        "review_proposal", "send_back_claim",
     },
     "open": {"health"},
 }  # fmt: skip

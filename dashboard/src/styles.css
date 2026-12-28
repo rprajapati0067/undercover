@@ -272,6 +272,18 @@ tbody tr:nth-child(odd) {
   padding: 0.35rem 0;
 }
 
+.step-note {
+  background: var(--cerulean);
+  color: #ffffff;
+}
+
+.sent-back blockquote {
+  margin: 0.25rem 0 0;
+  padding: 0.5rem 0.75rem;
+  background: var(--row);
+  border-radius: 8px;
+}
+
 .steps li.refusal {
   border-left: 4px solid var(--coral);
   padding-left: 0.5rem;

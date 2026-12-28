@@ -176,7 +176,11 @@ it("lists the claims in the current dispatch with their outcomes", async () => {
 });
 
 it("counts the claims in each status", async () => {
-  responses["/api/claims"] = [...claims, summary("CLM-1006", "waiting")];
+  responses["/api/claims"] = [
+    ...claims,
+    summary("CLM-1006", "waiting"),
+    summary("CLM-1007", "sent_back"),
+  ];
   render(<App />);
   const cards = await screen.findByRole("list", { name: "Claims by status" });
   const counts = within(cards)
@@ -186,6 +190,7 @@ it("counts the claims in each status", async () => {
     "2Waiting",
     "1In progress",
     "1Waiting for sign-off",
+    "1Sent back",
     "1Decided",
     "1Left for a handler",
   ]);

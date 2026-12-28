@@ -71,6 +71,26 @@ claims = Table(
     Column("decided_at", String),
     Column("manual_version", String),
     Column("latest_calculation", Text),  # calculate_payout's, for this attempt
+    Column("resume_heard_at", String),  # last word from an agent resuming it
+)
+
+sent_back_decisions = Table(  # each decision a senior handler sent back, whole
+    "sent_back_decisions",
+    metadata,
+    Column("sent_back_id", Integer, primary_key=True, autoincrement=True),
+    Column("claim_id", String, nullable=False),
+    Column("decision", String, nullable=False),
+    Column("payout", Float),
+    Column("reason", Text),
+    Column("section", Text),
+    Column("calculation", Text),
+    Column("decided_by", Text),
+    Column("decided_at", String),
+    Column("manual_version", String),
+    Column("note", Text, nullable=False),
+    Column("sent_back_by", String, nullable=False),
+    Column("sent_back_by_name", String, nullable=False),
+    Column("sent_back_at", String, nullable=False),
 )
 
 documents = Table(  # the policy wording and the claims manual, from context/

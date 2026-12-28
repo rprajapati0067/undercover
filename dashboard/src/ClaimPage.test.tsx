@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { when } from "./api";
 import { App } from "./App";
 import { dana, marcus, signInForTest } from "./testAuth";
-import { detail, steps } from "./testClaims";
+import { detail, step, steps } from "./testClaims";
 
 vi.mock("./supabase", async () => ({
   supabase: (await import("./testAuth")).fakeSupabase,
@@ -160,7 +160,9 @@ it("tells a handler who can't sign off why", async () => {
   window.location.hash = "#/claims/CLM-1003";
   render(<App />);
   expect(
-    await screen.findByText(/You can't sign it off: only a handler/),
+    await screen.findByText(
+      /You can't sign it off or send it back: only a handler/,
+    ),
   ).toBeDefined();
   expect(screen.queryByRole("button", { name: /Sign off payment/ })).toBeNull();
 });
@@ -249,4 +251,90 @@ it("shows an evaluation's copy with no sign-off", async () => {
   expect(
     screen.getByRole("link", { name: "Back to evaluation 7" }),
   ).toBeDefined();
+});
+
+const sentBack = {
+  sent_back_id: 1,
+  decision: "approve" as const,
+  payout: 1800,
+  reason: "Covered in full.",
+  section: "3. Trip Delay",
+  decided_by: "UnderCover Agent, version 1",
+  decided_at: "2026-12-24T10:00:00+00:00",
+  note: "The airline already paid $300.",
+  sent_back_by_name: "Dana Whitfield",
+  sent_back_at: "2026-12-24T11:00:00+00:00",
+};
+
+it("sends a decision back with a note, which it needs", async () => {
+  window.location.hash = "#/claims/CLM-1003";
+  render(<App />);
+  const send = await screen.findByRole("button", { name: "Send back" });
+  expect((send as HTMLButtonElement).disabled).toBe(true);
+  const note = screen.getByRole("textbox", {
+    name: /send it back to the agent/,
+  });
+  expect(note.getAttribute("maxlength")).toBe("1000");
+  fireEvent.change(note, {
+    target: { value: "  Check what the airline paid.  " },
+  });
+  expect(screen.getByText("32 of 1,000 characters")).toBeDefined();
+  fireEvent.click(send);
+  await vi.waitFor(() => {
+    expect(posted).toEqual([
+      {
+        path: "/api/claims/CLM-1003/sendback",
+        body: { note: "Check what the airline paid." },
+      },
+    ]);
+  });
+});
+
+it("says why a send back was refused", async () => {
+  postAnswer = {
+    status: 409,
+    detail: "CLM-1003 is no longer awaiting_signoff",
+  };
+  window.location.hash = "#/claims/CLM-1003";
+  render(<App />);
+  fireEvent.change(
+    await screen.findByRole("textbox", { name: /send it back to the agent/ }),
+    { target: { value: "Look again." } },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Send back" }));
+  expect(
+    await screen.findByText(
+      "The send back was not accepted: CLM-1003 is no longer awaiting_signoff",
+    ),
+  ).toBeDefined();
+});
+
+it("shows a sent-back decision with its note, and the note among the steps", async () => {
+  responses["/api/claims/CLM-1003"] = detail("sent_back", {
+    sent_back: [sentBack],
+  });
+  responses["/api/claims/CLM-1003/steps"] = [
+    step(
+      0,
+      "note",
+      "Sent back by Dana Whitfield: The airline already paid $300.",
+    ),
+  ];
+  window.location.hash = "#/claims/CLM-1003";
+  render(<App />);
+  const panel = await screen.findByRole("list", { name: "Sent back" });
+  expect(
+    within(panel).getByText("The airline already paid $300."),
+  ).toBeDefined();
+  expect(within(panel).getByText(/\$1,800.00/)).toBeDefined();
+  expect(
+    within(panel).getByText(
+      `Sent back by Dana Whitfield on ${when("2026-12-24T11:00:00+00:00")}`,
+    ),
+  ).toBeDefined();
+  expect(screen.getByText(/or the next dispatch does/)).toBeDefined();
+  expect(screen.getAllByText("Sent back").length).toBeGreaterThan(0);
+  const recorded = screen.getByRole("list", { name: "Steps" });
+  expect(within(recorded).getByText("Handler's note")).toBeDefined();
+  expect(screen.queryByRole("button", { name: "Send back" })).toBeNull();
 });

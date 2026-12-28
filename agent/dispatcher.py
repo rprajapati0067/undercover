@@ -14,7 +14,6 @@ from agent.backend_api import call
 
 RETRY_DELAY = 15.0  # then 30 and 60 seconds, to ride out a one-minute rate limit
 RETRY_ATTEMPTS = 4
-resuming: set[str] = set()  # claims the service is carrying on after a sign-off
 
 
 class Dispatch(TypedDict):
@@ -41,9 +40,8 @@ def dispatcher(llm: BaseChatModel | None = None) -> CompiledStateGraph:
     """Build the dispatcher's graph: list the claims, then one claim agent for each."""
 
     def list_claims(state: Dispatch) -> dict[str, Any]:
-        """The claims to work in this run, leaving out any being resumed."""
-        taken = call("POST", f"/api/runs/{state['run_id']}/work")
-        return {"claims": [claim_id for claim_id in taken if claim_id not in resuming]}
+        """The claims to work in this run; the app leaves out any a resume holds."""
+        return {"claims": call("POST", f"/api/runs/{state['run_id']}/work")}
 
     def fan_out(state: Dispatch) -> list[Send]:
         """Send each claim to a claim agent."""

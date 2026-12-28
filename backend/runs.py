@@ -1,7 +1,7 @@
 """Runs of the agent: dispatches over the queue and evaluations on labelled claims."""
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -27,6 +27,9 @@ from backend.grading import grade_evaluation
 
 WAITING = ("change_waiting", "recipe_waiting")  # rounds a restart leaves open
 router = APIRouter(prefix="/api/runs")
+QUIET = timedelta(
+    minutes=5
+)  # work the app hasn't heard about for this long has stopped
 
 
 class NewRun(BaseModel):
@@ -122,23 +125,32 @@ def show(db: Connection, run_id: int) -> dict[str, Any]:
     }
 
 
+def held_by_a_resume(heard_at: str | None) -> bool:
+    """Whether an agent resuming a claim has told the app it's working in the last
+    five minutes."""
+    if heard_at is None:
+        return False
+    return datetime.fromisoformat(heard_at) > datetime.now(UTC) - QUIET
+
+
 def to_work(db: Connection, run: dict[str, Any]) -> list[str]:
     """A dispatch's queue claims, or an evaluation's copies: those in progress, then
-    the waiting ones, oldest submitted first."""
+    the waiting ones and those sent back, oldest submitted first. A claim a resume
+    is working is left to it."""
     evaluation_id = run["run_id"] if run["kind"] == "evaluation" else None
     rows = db.execute(
-        select(claims.c.claim_id, claims.c.status)
+        select(claims.c.claim_id, claims.c.status, claims.c.resume_heard_at)
         .where(
-            claims.c.status.in_(("in_progress", "waiting")),
+            claims.c.status.in_(("in_progress", "waiting", "sent_back")),
             claims.c.evaluation_id.is_(None)
             if evaluation_id is None
             else claims.c.evaluation_id == evaluation_id,
         )
         .order_by(claims.c.position)
     ).all()
-    return [c for c, s in rows if s == "in_progress"] + [
-        c for c, s in rows if s == "waiting"
-    ]
+    return [
+        c for c, s, heard in rows if s == "in_progress" and not held_by_a_resume(heard)
+    ] + [c for c, s, _ in rows if s != "in_progress"]
 
 
 def take(db: Connection, run_id: int, claim_id: str) -> None:

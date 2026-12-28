@@ -57,7 +57,7 @@ test("a sign-off on the dashboard pays the claim, then tells the agent", async (
       const resumed = await request.get(`${standIn}/api/resumed`);
       return (await resumed.json()) as string[];
     })
-    .toEqual(["CLM-1003"]);
+    .toContain("CLM-1003");
 });
 
 test("a handler who can't sign off over the limit is told why", async ({
@@ -77,4 +77,36 @@ test("a handler who can't sign off over the limit is told why", async ({
   await expect(
     page.getByRole("button", { name: /Sign off payment/ }),
   ).toHaveCount(0);
+});
+
+test("a senior handler sends a decision back with a note", async ({
+  page,
+  request,
+}) => {
+  await request.post("/api/claims/CLM-1007/start", {
+    headers: agent,
+    data: { run_id: null, thread_id: "CLM-1007-e2e" },
+  });
+  await recordDecision(request, "CLM-1007", "approve", 1300);
+  await page.goto("/#/claims/CLM-1007");
+  const note = "Check what the hotel refunded.";
+  await page
+    .getByRole("textbox", { name: /send it back to the agent/ })
+    .fill(note);
+  await page.getByRole("button", { name: "Send back" }).click();
+  const sentBack = page.getByRole("list", { name: "Sent back" });
+  await expect(sentBack.getByText(note)).toBeVisible();
+  await expect(sentBack.getByText("$1,300.00")).toBeVisible();
+  await expect(page.getByText("No decision yet.")).toBeVisible();
+  await expect(
+    page
+      .getByRole("list", { name: "Steps" })
+      .getByText(`Sent back by Dana Whitfield: ${note}`),
+  ).toBeVisible();
+  await expect
+    .poll(async () => {
+      const resumed = await request.get(`${standIn}/api/resumed`);
+      return (await resumed.json()) as string[];
+    })
+    .toContain("CLM-1007");
 });

@@ -1,9 +1,7 @@
-import { useState } from "react";
 import {
   claimStatusLabels,
   label,
   money,
-  postJson,
   stepLabel,
   type Calculation,
   type ClaimDetail,
@@ -12,41 +10,9 @@ import {
   type Step,
   when,
 } from "./api";
-import { useHandler } from "./handler";
 import { PageHeader } from "./PageHeader";
+import { Review, SentBack } from "./Review";
 import { usePoll } from "./usePoll";
-
-function SignOff({
-  claimId,
-  onDone,
-}: Readonly<{ claimId: string; onDone: () => void }>) {
-  const handler = useHandler();
-  const [failed, setFailed] = useState("");
-  if (!handler.can_approve_over_limit)
-    return (
-      <p className="notice">
-        This payout waits for a sign-off. You can't sign it off: only a handler
-        who can approve payouts over the limit can.
-      </p>
-    );
-  const signOff = () => {
-    postJson(`/api/claims/${claimId}/signoff`, {})
-      .then(onDone)
-      .catch((error: unknown) => {
-        setFailed(error instanceof Error ? error.message : "Not accepted");
-      });
-  };
-  return (
-    <div className="signoff">
-      <button type="button" onClick={signOff}>
-        Sign off payment as {handler.name}
-      </button>
-      {failed && (
-        <p className="alert">The sign-off was not accepted: {failed}</p>
-      )}
-    </div>
-  );
-}
 
 function Payment({ claim }: Readonly<{ claim: ClaimDetail }>) {
   const handlers = usePoll<Handler[]>("/api/handlers");
@@ -139,7 +105,7 @@ function Decision({
         </p>
       )}
       {claim.status === "awaiting_signoff" && claim.evaluation_id === null && (
-        <SignOff claimId={claim.claim_id} onDone={onSignedOff} />
+        <Review claimId={claim.claim_id} onDone={onSignedOff} />
       )}
     </>
   );
@@ -286,6 +252,7 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
             <h2 id="decision-heading">Decision</h2>
             <Decision claim={claim.data} onSignedOff={claim.refresh} />
           </section>
+          <SentBack claim={claim.data} />
           <ClaimFacts claim={claim.data} />
         </div>
         <div>

@@ -21,7 +21,7 @@ Our goal is to handle claims straight through, as accurately as our handlers do.
 
 A handler starts a dispatch from the dashboard and chooses how many claim agents work at once, from 1 to 25. The dispatch works the waiting claims in the order they came in, each with a claim agent of its own, and the team can watch each claim's decision, payout, cost and time as it goes. The agent can also be run on named claims from the command line. Only one dispatch or evaluation runs at a time.
 
-When the agent approves a claim, the system pays it. When the payout needs a handler's sign-off, the agent stops and waits, keeping everything it has worked out, and the claim shows as waiting for sign-off. A handler's sign-off on the dashboard pays the claim, which is then decided; the agent's paused work finishes afterwards without paying, and the sign-off doesn't need the agent to be running. The payment records who signed off and when. For now a handler can only sign off; rejecting a held payout comes later.
+When the agent approves a claim, the system pays it. When the payout needs a handler's sign-off, the agent stops and waits, keeping everything it has worked out, and the claim shows as waiting for sign-off. A handler's sign-off on the dashboard pays the claim, which is then decided; the agent's paused work finishes afterwards without paying, and the sign-off doesn't need the agent to be running. The payment records who signed off and when. A senior handler who thinks the decision is wrong can send it back instead, with a note of up to 1,000 characters saying what to look at again. The decision that was sent back is kept with the note, who sent it back and when; the agent takes the claim once, reads the note as a senior handler's review, checks it against the wording and the manual, and decides again, with the same checks as any decision. If the agent isn't there to take it, the next dispatch does. A claim can be sent back more than once.
 
 If a dispatch is stopped partway, by a crash or a restart, the next dispatch carries on each claim it left in progress from where it got to, and that doesn't count as a new attempt. When the model provider is busy, a claim agent waits and tries again; a claim it still can't finish stays in progress for the next dispatch. A claim that fails with an error goes back in the queue to be tried again from the start, and a claim that fails twice is left for a handler. One bad claim never stops the dispatch, and no claim is decided or paid twice.
 
@@ -29,9 +29,10 @@ To check the agent, a handler starts an evaluation from the dashboard: the agent
 
 ## What the team needs to see
 
-- The queue, with where each claim stands: waiting, in progress, waiting for sign-off, decided or left for a handler, and a count of each.
+- The queue, with where each claim stands: waiting, in progress, waiting for sign-off, sent back, decided or left for a handler, and a count of each.
 - The current dispatch: its status, how many claim agents ran at once, each of its claims with the decision, payout, status, model cost and time, and its model cost, run time and the claims' working time.
 - The scoreboard: each evaluation with its set, claim agents, model and status, and its decision accuracy, accuracy, cost of mistakes, straight-through rate, cost and time per claim and run time; and for each evaluation, its claims with our handler's decision beside the agent's and the misses marked.
+- Each decision that was sent back, with its note, who sent it back and when, beside the current one.
 - Each claim in full, with the agent's whole decision record: the decision, the payout and its calculation line by line, the reason, the section relied on, who decided, when, and under which version of the claims manual.
 - Everything the agent looked up in our context layer, once each and grouped by file, with each file's system, owner and review date.
 - What the agent is doing on a claim while it works, step by step: each tool call, each lookup with where it came from, each search of memory and save to it, and every refusal, standing out, with the Gateway's own refusals labelled as the Gateway's.

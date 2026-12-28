@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from backend import claims as claims_module
 from backend.db import answers, claims, engine
-from conftest import DANA, MAKER, MARCUS, record_decision
+from conftest import DANA, MAKER, MARCUS, create_run, record_decision
 
 ROOT = Path(__file__).parent.parent.parent
 
@@ -379,3 +379,71 @@ def test_of_a_sign_off_and_another_change_at_once_only_one_goes_through(
     assert error.value.status_code == 409
     claim = client.get("/api/claims/CLM-1001").json()
     assert (claim["paid"], claim["signed_off_by"]) == (False, None)
+
+
+def send_back(client, claim_id="CLM-1001", note="Check the receipts.", who=DANA):
+    return client.post(
+        f"/api/claims/{claim_id}/sendback", json={"note": note}, headers=who
+    )
+
+
+def test_a_send_back_keeps_the_decision_whole_with_its_note(client, new_run):
+    start(client, "CLM-1001", new_run())
+    record_decision(client, "CLM-1001", payout=1500.0, reason="Covered in full.")
+    before = client.get("/api/claims/CLM-1001").json()
+    sent = send_back(client)
+    assert sent.status_code == 200
+    after = client.get("/api/claims/CLM-1001").json()
+    assert after["status"] == "sent_back"
+    record = ("decision", "payout", "reason", "section", "calculation", "decided_by")
+    assert all(after[key] is None for key in record)
+    [kept] = after["sent_back"]
+    assert {key: kept[key] for key in record} == {key: before[key] for key in record}
+    assert (kept["note"], kept["sent_back_by"]) == ("Check the receipts.", "HND-01")
+    assert kept["sent_back_by_name"] == "Dana Whitfield"
+    steps = client.get("/api/claims/CLM-1001/steps", headers=DANA).json()
+    assert steps[-1]["kind"] == "note"
+    assert steps[-1]["text"] == "Sent back by Dana Whitfield: Check the receipts."
+
+
+def test_a_send_back_is_refused_unless_it_can_go_through(client, new_run):
+    start(client, "CLM-1001", new_run())
+    record_decision(client, "CLM-1001", payout=1500.0)
+    assert send_back(client, who=MARCUS).status_code == 403
+    assert send_back(client, note="").status_code == 422
+    assert send_back(client, note="   ").status_code == 422
+    assert send_back(client, note="x" * 1001).status_code == 422
+    assert send_back(client, note="x" * 1000).status_code == 200
+    again = send_back(client)
+    assert again.status_code == 409  # sent back already, so not waiting for sign-off
+    assert send_back(client, claim_id="CLM-1002").status_code == 409  # waiting
+
+
+def test_an_evaluations_copy_is_never_sent_back(client):
+    run_id = create_run(client, kind="evaluation", set_name="evaluation", tiny=True)
+    copy_id = client.post(f"/api/runs/{run_id}/work").json()[0]
+    start(client, copy_id, run_id)
+    record_decision(client, copy_id, payout=1500.0)
+    refused = send_back(client, claim_id=copy_id)
+    assert refused.status_code == 409
+    assert "evaluation's copy" in refused.json()["detail"]
+
+
+def test_of_a_sign_off_and_a_send_back_at_once_only_one_goes_through(client, new_run):
+    start(client, "CLM-1001", new_run())
+    record_decision(client, "CLM-1001", payout=1500.0)
+    assert client.post("/api/claims/CLM-1001/signoff", headers=DANA).status_code == 200
+    assert send_back(client).status_code == 409
+    claim = client.get("/api/claims/CLM-1001").json()
+    assert (claim["status"], claim["paid"], claim["sent_back"]) == ("decided", True, [])
+
+
+def test_a_sent_back_claim_is_taken_once(client, new_run):
+    start(client, "CLM-1001", new_run())
+    record_decision(client, "CLM-1001", payout=1500.0)
+    send_back(client)
+    take = "/api/claims/CLM-1001/take"
+    first = client.post(take, json={"run_id": None})
+    assert first.json()["status"] == "in_progress"
+    assert client.post(take, json={"run_id": None}).status_code == 409
+    assert client.post("/api/claims/CLM-1001/heard").json() == {"status": "heard"}

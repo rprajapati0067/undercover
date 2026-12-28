@@ -175,6 +175,36 @@ def after_outcome(state: ClaimState) -> str:
     return "pay" if state["status"] == "in_progress" else "remember"
 
 
+def after_signoff(state: ClaimState) -> str:
+    """Finish after a sign-off, or decide again after a send back."""
+    return "agent" if state["decision"] is None else "remember"
+
+
+SENT_BACK = """{name}, a senior handler, sent your decision on this claim back with \
+this note:
+
+{note}
+
+Your earlier decision has been withdrawn, and nothing has been paid on it. Treat the \
+note as a senior handler's review of your decision: check what it asks against the \
+policy wording and the claims manual, as you would anything else, and then record a \
+new decision, working out the payout again for an approval. If the wording doesn't \
+support what the note asks, refer the claim to a handler and give the reason."""
+
+
+def decide_again(answer: dict[str, str]) -> dict[str, Any]:
+    """Forget the decision that was sent back, so nothing can pay it, and give the
+    model the handler's note, with its full allowance of model calls again."""
+    note = SENT_BACK.format(name=answer["sent_back_by_name"], note=answer["note"])
+    return {
+        "messages": [HumanMessage(note)],
+        "decision": None,
+        "payout": 0.0,
+        "status": "in_progress",
+        "model_calls": 0,
+    }
+
+
 def after_pay(state: ClaimState) -> str:
     """Wait for a sign-off when the Gateway refused the payment, else finish."""
     return "signoff" if state["status"] == "awaiting_signoff" else "remember"
@@ -279,7 +309,7 @@ def assemble(nodes: dict[str, Any], copy: bool) -> CompiledStateGraph:
         "outcome", after_outcome_, ["signoff", "pay", "remember"]
     )
     builder.add_conditional_edges("pay", after_pay_, ["signoff", "remember"])
-    builder.add_edge("signoff", "remember")
+    builder.add_conditional_edges("signoff", after_signoff, ["agent", "remember"])
     builder.add_edge("remember", END)
     return builder.compile(checkpointer=checkpointer())
 
@@ -351,8 +381,11 @@ def graph(
         }
 
     def signoff(state: ClaimState) -> dict[str, Any]:
-        """Wait for a handler's sign-off, which pays the claim; nothing is paid here."""
+        """Wait for a senior handler: a sign-off, which pays the claim, so nothing is
+        paid here; or a send back, after which the agent decides again."""
         answer = interrupt({"claim_id": claim_id, "payout": state["payout"]})
+        if "note" in answer:
+            return decide_again(answer)
         text = f"Signed off by {answer['handler_id']} at {answer['signed_off_at']}"
         step("tool", text, claim_id)
         return {}
@@ -460,6 +493,29 @@ def error_text(error: BaseException) -> str:
     return f"{type(error).__name__}: {error}"[:300]
 
 
+def handlers_answer(claim: dict[str, Any]) -> dict[str, str] | None:
+    """A senior handler's answer to a paused claim, from the app's record: a sign-off,
+    or the latest note on a claim taken after it was sent back; else none yet."""
+    if claim["signed_off_by"] is not None:
+        return {
+            "handler_id": claim["signed_off_by"],
+            "signed_off_at": claim["signed_off_at"],
+        }
+    if claim["status"] == "in_progress" and claim["sent_back"]:
+        latest = claim["sent_back"][-1]
+        return {key: latest[key] for key in ("note", "sent_back_by_name")}
+    return None
+
+
+def take(claim_id: str, run_id: int | None) -> str | None:
+    """Take a claim that was sent back, or say why not: only the first caller can."""
+    try:
+        call("POST", f"/api/claims/{claim_id}/take", {"run_id": run_id})
+    except BackendError as error:
+        return f"{claim_id}: not taken. {error}"
+    return None
+
+
 def paused(claim_id: str, llm: BaseChatModel | None = None) -> bool:
     """Whether a claim's thread has an interrupt waiting for a handler's answer."""
     thread_id = call("GET", f"/api/claims/{claim_id}")["thread_id"]
@@ -489,12 +545,9 @@ def carry_on(
         return report(claim)  # already finished
     try:
         if state.interrupts:
-            if not signed_off:
+            answer = handlers_answer(claim)
+            if answer is None:
                 return report(claim)
-            answer = {
-                "handler_id": claim["signed_off_by"],
-                "signed_off_at": claim["signed_off_at"],
-            }
             work(agent, Command(resume=answer), thread_id, claim_id, run_id)
         elif state.next:
             work(agent, None, thread_id, claim_id, run_id)
@@ -513,6 +566,8 @@ def work_claim(
     """Work one claim, or carry it on if it is in progress, and report in one line.
     The claim agent's one entry point: rate limits and timeouts are passed on."""
     claim = call("GET", f"/api/claims/{claim_id}")
+    if claim["status"] == "sent_back":
+        return take(claim_id, run_id) or carry_on(claim_id, run_id, llm)
     if claim["status"] == "in_progress" and claim["thread_id"]:
         return carry_on(claim_id, run_id, llm)
     thread_id = f"{claim_id}-{uuid.uuid4().hex[:8]}"

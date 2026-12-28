@@ -149,14 +149,6 @@ def test_a_claim_that_fails_twice_is_left_for_a_handler(no_waits, stub):
     assert run["summary"]["handler"] == [first]
 
 
-def test_a_dispatch_skips_a_claim_the_service_is_resuming(no_waits, stub, monkeypatch):
-    first, second = only(no_waits, 2)
-    monkeypatch.setattr(dispatcher, "resuming", {first})
-    lines = dispatcher.dispatch(create_run(no_waits), 3, stub(*declined()))
-    assert lines == [f"{second}: decline"]
-    assert claim(no_waits, first)["status"] == "waiting"
-
-
 def test_a_claim_held_in_a_dispatch_is_paid_after_its_sign_off(no_waits, stub):
     [claim_id] = only(no_waits, 1)
     approve = approval(1500)

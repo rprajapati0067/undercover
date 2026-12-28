@@ -4,7 +4,7 @@ import json
 from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import Connection, RowMapping, insert, select, update
 
 from backend import agent_service
@@ -18,6 +18,7 @@ from backend.db import (
     record,
     records,
     runs,
+    sent_back_decisions,
     steps,
     usage,
 )
@@ -25,6 +26,7 @@ from backend.payout import Payout, PayoutRequest, work_out_payout
 
 router = APIRouter(prefix="/api/claims")
 MAX_ATTEMPTS = 2
+NOTE_LENGTH = 1000  # characters in a handler's note when sending a decision back
 
 
 class StartClaim(BaseModel):
@@ -46,6 +48,14 @@ class Payment(BaseModel):
 
 class Failure(BaseModel):
     error: str
+
+
+class SendBack(BaseModel):
+    note: str = Field(min_length=1, max_length=NOTE_LENGTH)
+
+
+class TakeClaim(BaseModel):
+    run_id: int | None  # the dispatch taking it, or none for a resume
 
 
 class Usage(BaseModel):
@@ -214,6 +224,24 @@ def list_claims(db: Db) -> list[dict[str, Any]]:
     return result
 
 
+def sent_back(db: Connection, claim_id: str) -> list[dict[str, Any]]:
+    """The decisions on a claim that were sent back, oldest first, with their notes."""
+    rows = db.execute(
+        select(sent_back_decisions)
+        .where(sent_back_decisions.c.claim_id == claim_id)
+        .order_by(sent_back_decisions.c.sent_back_id)
+    ).mappings()
+    return [
+        dict(row)
+        | {
+            "calculation": json.loads(row["calculation"])
+            if row["calculation"]
+            else None
+        }
+        for row in rows
+    ]
+
+
 @router.get("/{claim_id}", operation_id="get_claim", dependencies=[KeyOrHandler])
 def get_claim(claim_id: str, db: Db) -> dict[str, Any]:
     """Get a claim with its policy, plan, customer and claim history."""
@@ -225,6 +253,7 @@ def get_claim(claim_id: str, db: Db) -> dict[str, Any]:
         "policy": policy,
         "plan": plan_of(db, policy),
         "customer": record(db, "customers", claim["customer_id"]),
+        "sent_back": sent_back(db, claim_id),
     }
 
 
@@ -385,6 +414,83 @@ def sign_off(
     # The agent finishes its paused work, without paying; without it, nothing waits
     background.add_task(agent_service.resume, claim_id)
     return summary(find(db, claim_id))
+
+
+DECISION_RECORD = (
+    "decision",
+    "payout",
+    "reason",
+    "section",
+    "calculation",
+    "decided_by",
+    "decided_at",
+    "manual_version",
+)
+
+
+@router.post("/{claim_id}/sendback", operation_id="send_back_claim")
+def send_back_claim(
+    claim_id: str,
+    body: SendBack,
+    handler: Senior,
+    db: Db,
+    background: BackgroundTasks,
+) -> dict[str, Any]:
+    """Send a decision waiting for sign-off back to the agent with a note."""
+    row = find(db, claim_id)
+    if row["evaluation_id"] is not None:
+        raise HTTPException(409, f"{claim_id} is an evaluation's copy: no send back")
+    note = body.note.strip()
+    if not note:
+        raise HTTPException(422, "Say what the agent should look at again")
+    expect_status(row, "awaiting_signoff")
+    cleared = dict.fromkeys(DECISION_RECORD) | {"latest_calculation": None}
+    change_while(
+        db,
+        claim_id,
+        "awaiting_signoff",
+        status="sent_back",
+        held_by_gateway=False,
+        **cleared,
+    )
+    db.execute(
+        insert(sent_back_decisions).values(
+            claim_id=claim_id,
+            **{key: row[key] for key in DECISION_RECORD},
+            note=note,
+            sent_back_by=handler["handler_id"],
+            sent_back_by_name=handler["name"],
+            sent_back_at=now(),
+        )
+    )
+    add(db, claim_id, "note", f"Sent back by {handler['name']}: {note}")
+    db.commit()  # sent back before the agent hears of it
+    background.add_task(agent_service.resume, claim_id)
+    return summary(find(db, claim_id))
+
+
+@router.post(
+    "/{claim_id}/take", operation_id="take_sent_back_claim", dependencies=[AgentKey]
+)
+def take_sent_back_claim(claim_id: str, body: TakeClaim, db: Db) -> dict[str, Any]:
+    """Take a claim that was sent back to decide it again; only the first caller can."""
+    find(db, claim_id)
+    # A resume holds the claim while the app hears from it; a dispatch's run holds it
+    held = (
+        {"resume_heard_at": now()} if body.run_id is None else {"run_id": body.run_id}
+    )
+    change_while(db, claim_id, "sent_back", status="in_progress", **held)
+    return summary(find(db, claim_id))
+
+
+@router.post(
+    "/{claim_id}/heard", operation_id="hear_from_resume", dependencies=[AgentKey]
+)
+def hear_from_resume(claim_id: str, db: Db) -> dict[str, str]:
+    """Note that an agent resuming a claim is still working on it."""
+    find(db, claim_id)
+    change(db, claim_id, resume_heard_at=now())
+    return {"status": "heard"}
 
 
 @router.post(

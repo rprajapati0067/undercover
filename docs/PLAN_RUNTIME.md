@@ -91,13 +91,13 @@ What's still open from earlier builds:
 
 **Done when:**
 
-- [ ] Tests: the send back's refusals (a copy, a claim not waiting for sign-off, a missing or too-long note, a handler who can't sign off over the limit); a sign-off and a send back at the same moment, of which only one goes through; the decision kept whole with its note; a sent-back claim taken once when a resume and a dispatch both ask
-- [ ] Tests: a dispatch started during a resume leaves the resumed claim alone; a resume the app hasn't heard from for five minutes no longer holds its claim; a send back the agent never received is worked by the next dispatch, which resumes the paused thread with the note
-- [ ] Tests with stub models: a new decision within the limit is paid; a new decision over the limit waits for sign-off again and pauses again; a claim sent back twice keeps both decisions; the model's call count starts again after a send back
-- [ ] Vitest: the Send back form (a required note and its limit), the Sent back status, the sent-back decisions panel, and the note among the steps
-- [ ] End-to-end: a senior handler sends a claim back with a note, and the claim page shows the decision that was sent back and the note
-- [ ] With `npm run dev` running and the real model: a claim sent back with a note is decided again by the agent, and its page shows both decisions and the note. Checked with a Playwright script in the scratchpad and its screenshots, as for CONTEXT, since no Playwright MCP server is connected in this session
-- [ ] `docs/SPEC.md` describes the send back; `npm run check` passes with `.env` moved aside; STATUS updated; committed
+- [x] Tests: the send back's refusals (a copy, a claim not waiting for sign-off, a missing or too-long note, a handler who can't sign off over the limit); a sign-off and a send back at the same moment, of which only one goes through; the decision kept whole with its note; a sent-back claim taken once when a resume and a dispatch both ask
+- [x] Tests: a dispatch started during a resume leaves the resumed claim alone; a resume the app hasn't heard from for five minutes no longer holds its claim; a send back the agent never received is worked by the next dispatch, which resumes the paused thread with the note
+- [x] Tests with stub models: a new decision within the limit is paid; a new decision over the limit waits for sign-off again and pauses again; a claim sent back twice keeps both decisions; the model's call count starts again after a send back
+- [x] Vitest: the Send back form (a required note and its limit), the Sent back status, the sent-back decisions panel, and the note among the steps
+- [x] End-to-end: a senior handler sends a claim back with a note, and the claim page shows the decision that was sent back and the note
+- [ ] (With the live runs) With `npm run dev` running and the real model: a claim sent back with a note is decided again by the agent, and its page shows both decisions and the note. Checked with a Playwright script in the scratchpad and its screenshots, as for CONTEXT, since no Playwright MCP server is connected in this session
+- [x] `docs/SPEC.md` describes the send back; `npm run check` passes with `.env` moved aside; STATUS updated; committed
 
 ## Phase 3: the agent as an AgentCore app (Step 3)
 
