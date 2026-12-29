@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { getJson, setAccessToken } from "./api";
 import { ClaimPage } from "./ClaimPage";
 import { ConfigurationPage } from "./ConfigurationPage";
+import { Copilot, CopilotTab } from "./copilot/Copilot";
+import { useCopilotOpen } from "./copilot/useCopilotOpen";
 import { EvaluationPage } from "./EvaluationPage";
 import { ImprovementPage } from "./ImprovementPage";
 import { QueuePage } from "./QueuePage";
@@ -123,35 +125,52 @@ export function App() {
 
 function Desk({ handler }: Readonly<{ handler: SignedInHandler }>) {
   const hash = useHash();
+  const [copilotOpen, setCopilotOpen] = useCopilotOpen();
   return (
-    <>
-      <header className="topbar">
-        <a className="brand" href="#/">
-          UnderCover <span className="tagline">claims desk</span>
-        </a>
-        <nav aria-label="Main">
-          {PAGES.map(([href, name]) => (
-            <a
-              key={href}
-              href={href}
-              aria-current={current(hash) === href ? "page" : undefined}
-            >
-              {name}
-            </a>
-          ))}
-        </nav>
-        <div className="who">
-          <span>
-            {handler.name} <span className="muted">· {handler.role}</span>
-          </span>
-          <button type="button" className="secondary" onClick={signOut}>
-            Sign out
-          </button>
-        </div>
-      </header>
-      <main>
-        <Page hash={hash} />
-      </main>
-    </>
+    <div className={copilotOpen ? "desk with-copilot" : "desk"}>
+      <div className="desk-page">
+        <header className="topbar">
+          <a className="brand" href="#/">
+            UnderCover <span className="tagline">claims desk</span>
+          </a>
+          <nav aria-label="Main">
+            {PAGES.map(([href, name]) => (
+              <a
+                key={href}
+                href={href}
+                aria-current={current(hash) === href ? "page" : undefined}
+              >
+                {name}
+              </a>
+            ))}
+          </nav>
+          <div className="who">
+            <span>
+              {handler.name} <span className="muted">· {handler.role}</span>
+            </span>
+            <button type="button" className="secondary" onClick={signOut}>
+              Sign out
+            </button>
+          </div>
+        </header>
+        <main>
+          <Page hash={hash} />
+        </main>
+      </div>
+      {copilotOpen ? (
+        <Copilot
+          handler={handler}
+          onClose={() => {
+            setCopilotOpen(false);
+          }}
+        />
+      ) : (
+        <CopilotTab
+          onOpen={() => {
+            setCopilotOpen(true);
+          }}
+        />
+      )}
+    </div>
   );
 }

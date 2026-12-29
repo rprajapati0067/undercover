@@ -19,6 +19,12 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
+      command: "node e2e/copilot-standin.mjs",
+      url: "http://127.0.0.1:8005/ping",
+      env: { UNDERCOVER_API: backend },
+      reuseExistingServer: false,
+    },
+    {
       command: "node e2e/outside-standin.mjs",
       url: `${outside}/health`,
       reuseExistingServer: false,
@@ -31,6 +37,8 @@ export default defineConfig({
         UNDERCOVER_DB: "e2e/test.db",
         UNDERCOVER_AGENT: "http://127.0.0.1:8003",
         UNDERCOVER_AGENT_RUNTIME: "",
+        UNDERCOVER_COPILOT: "http://127.0.0.1:8005",
+        UNDERCOVER_COPILOT_RUNTIME: "",
         VITE_SUPABASE_URL: outside,
         JUDGE_URL: outside,
         OPENROUTER_API_KEY: "e2e",

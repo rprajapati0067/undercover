@@ -281,7 +281,7 @@ copilot_conversations = Table(  # each handler's conversations with the Copilot
     Column("conversation_id", String, primary_key=True),  # its Runtime session too
     Column("handler_id", String, nullable=False),
     Column("title", Text, nullable=False),  # its first question
-    Column("started_at", String, nullable=False, default=now),
+    Column("started_at", String, nullable=False, default=instant),
 )
 
 copilot_turns = Table(  # a question and the Copilot's work on it; never a sign-in

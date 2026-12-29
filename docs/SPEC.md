@@ -17,6 +17,10 @@ We want an AI agent, the UnderCover Agent, to work the queue the way a handler d
 
 Our goal is to handle claims straight through, as accurately as our handlers do.
 
+### The UnderCover Copilot
+
+A chat for handlers in a sidebar on every signed-in page. It works as the handler who asked, with their own sign-in, so it can see and do what they can on the dashboard and no more: it looks up the queue, claims, customers, policies, the agent's work and the context layer; it starts dispatches and evaluations, waiting for them in code for up to 15 minutes; it sends a held decision back with a note; and it signs off a held payout only after the handler presses Sign off and pay on a confirmation card read from our records. Each step shows as a card as it happens. Conversations are kept, one turn at a time, and it remembers each handler's preferences and the facts they tell it. It never sends the agent's key, and the sign-in is never saved.
+
 ### The success criteria we agreed
 
 1. **Straight through:** at least 70% of claims handled straight through on the whole held-out set, measured by the straight-through share our evaluations record.

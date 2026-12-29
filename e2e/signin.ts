@@ -16,5 +16,7 @@ export async function signIn(page: Page, who: keyof typeof handlers = "dana") {
   await page.getByLabel("Email address").fill(handlers[who].email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText(handlers[who].name)).toBeVisible();
+  await expect(
+    page.getByRole("banner").getByText(handlers[who].name),
+  ).toBeVisible();
 }

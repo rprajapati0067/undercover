@@ -4,7 +4,12 @@ import type { SignedInHandler } from "./handler";
 type Listener = (event: string, session: Session | null) => void;
 interface Session {
   access_token: string;
+  expires_at: number; // seconds since 1970, as Supabase gives it
 }
+
+const HOUR = 3600;
+const inSeconds = (seconds: number) => Math.floor(Date.now() / 1000) + seconds;
+export const renewals: string[] = []; // each sign-in renewed, by its new token
 
 export const PASSWORD = "right-password";
 let session: Session | null = null;
@@ -32,9 +37,19 @@ export const fakeSupabase = {
     signInWithPassword: ({ password }: { email: string; password: string }) => {
       if (password !== PASSWORD)
         return Promise.resolve({ error: { message: "Invalid login" } });
-      session = { access_token: "token-for-tests" };
+      session = {
+        access_token: "token-for-tests",
+        expires_at: inSeconds(HOUR),
+      };
       tell("SIGNED_IN");
       return Promise.resolve({ error: null });
+    },
+    refreshSession: () => {
+      const token = `renewed-token-${String(renewals.length + 1)}`;
+      renewals.push(token);
+      session = { access_token: token, expires_at: inSeconds(HOUR) };
+      tell("TOKEN_REFRESHED");
+      return Promise.resolve({ data: { session }, error: null });
     },
     signOut: () => {
       session = null;
@@ -44,8 +59,15 @@ export const fakeSupabase = {
   },
 };
 
-export function signInForTest(signedIn = true) {
-  session = signedIn ? { access_token: "token-for-tests" } : null;
+// Sign in for a test, with the minutes left on the sign-in
+export function signInForTest(signedIn = true, minutesLeft = 60) {
+  session = signedIn
+    ? {
+        access_token: "token-for-tests",
+        expires_at: inSeconds(minutesLeft * 60),
+      }
+    : null;
+  renewals.length = 0;
 }
 
 export const dana: SignedInHandler = {

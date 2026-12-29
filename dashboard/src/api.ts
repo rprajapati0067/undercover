@@ -381,11 +381,12 @@ export async function getJson<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+// Send a change, and give back the app's answer
 export async function sendJson(
   method: "POST" | "PUT",
   path: string,
   body: object,
-): Promise<void> {
+): Promise<unknown> {
   const response = await fetch(path, {
     method,
     headers: headers(),
@@ -399,6 +400,7 @@ export async function sendJson(
         : `${path} returned ${String(response.status)}`,
     );
   }
+  return response.json();
 }
 
 export const postJson = (path: string, body: object) =>

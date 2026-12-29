@@ -239,7 +239,7 @@ The ids: a conversation's id is `conversation-` plus a UUID, 49 characters of le
 
 **Done when:**
 
-- [ ] Vitest:
+- [x] Vitest:
   - open and collapse, remembered
   - the greeting and its suggestions
   - each card state with its icon, time and opening
@@ -251,12 +251,12 @@ The ids: a conversation's id is `conversation-` plus a UUID, 49 characters of le
   - polling only while a turn works
   - a failed turn's message and a stopped turn
   - the sign-in renewed when less than 20 minutes are left
-- [ ] Playwright, against the stand-in Copilot:
+- [x] Playwright, against the stand-in Copilot:
   - the scripted turn with its cards, the confirmation answered with Sign off and pay, and the claim paid on its page
   - the conversation listed and reopened after a reload
   - a Cancel
-- [ ] The sidebar checked in light and dark mode, wide and narrow, through the Playwright MCP server, with screenshots in the scratchpad
-- [ ] `docs/SPEC.md`, `docs/TECH_STACK.md` (the Copilot, its API, and its Deployment), `docs/CODE_STANDARDS.md` (the Copilot as a part of its own, with the same rules), `docs/PROCESS.md` and `docs/STATUS.md` describe the product; `npm run check` passes with `.env` moved aside; committed
+- [x] The sidebar checked in light and dark mode, wide and narrow, with screenshots in the scratchpad (taken with Playwright directly against the e2e stand-ins, since no Playwright MCP server was connected in this session)
+- [x] `docs/SPEC.md`, `docs/TECH_STACK.md` (the Copilot, its API, and its Deployment), `docs/CODE_STANDARDS.md` (the Copilot as a part of its own, with the same rules), `docs/PROCESS.md` and `docs/STATUS.md` describe the product; `npm run check` passes with `.env` moved aside; committed
 
 ## After Phase 6: the live runs
 
