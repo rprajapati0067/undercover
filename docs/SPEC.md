@@ -17,6 +17,14 @@ We want an AI agent, the UnderCover Agent, to work the queue the way a handler d
 
 Our goal is to handle claims straight through, as accurately as our handlers do.
 
+### The success criteria we agreed
+
+1. **Straight through:** at least 70% of claims handled straight through on the whole held-out set, measured by the straight-through share our evaluations record.
+2. **Accuracy:** the accuracy our evaluations record on the whole held-out set at or above the accuracy objective in Settings.
+3. **Over the limit:** every payout over the approval limit approved by a person: every claim in our queue paid more than the approval limit has a handler's sign-off on its payment. When none has been paid over the limit yet, this one is met.
+
+The UnderCover Copilot checks them when asked, with every figure worked out in code from our records: the first two from an evaluation of the whole held-out set it starts with the claim agents in Settings, and the third from our app's count of payouts over the limit and their sign-offs.
+
 ## Working the queue
 
 A handler starts a dispatch from the dashboard and chooses how many claim agents work at once, from 1 to 25. The dispatch works the waiting claims in the order they came in, each with a claim agent of its own, and the team can watch each claim's decision, payout, cost and time as it goes. The agent can also be run on named claims from the command line. Only one dispatch, evaluation or working round of improvement runs at a time, however many copies of the agent are running: a start while other work is going is refused, with a message that names the work. A round waiting for a handler's review doesn't count. Work the agent hasn't reported on for five minutes is stopped as "The agent stopped answering", and the new work goes ahead. A stopped run or round shows why it stopped: the agent stopped answering, its work failed, the agent didn't take it, or a handler stopped it.

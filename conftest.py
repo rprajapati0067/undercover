@@ -17,11 +17,14 @@ from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select, update
 from starlette.concurrency import run_in_threadpool
 
 from agent import backend_api, checkpoint, direct, entrypoint, main, mcp_call
-from backend import auth, improvement, judge, work
+from agent.copilot.graph import answer_turn, build, work_turn
+from agent.copilot.tools import Context
+from backend import agent_service, auth, improvement, judge, work
 from backend.db import claims, engine, rounds, runs
 from backend.main import app
 from backend.seed import seed
@@ -401,3 +404,63 @@ def idle(seconds: float = 5.0) -> None:
         if time.monotonic() > deadline:
             pytest.fail("The agent's work never finished")
         time.sleep(0.01)
+
+
+class Recording(TestClient):
+    """The test app, recording the headers of each request the Copilot makes."""
+
+    headers_seen: list[dict[str, str]] = []
+
+    def request(self, method, url, **kwargs):
+        Recording.headers_seen.append(dict(kwargs.get("headers") or {}))
+        return super().request(method, url, **kwargs)
+
+
+class Copilot:
+    """The Copilot as the app reaches it: each payload the app sends is worked by a
+    graph built on the stub model given, on one saved state."""
+
+    def __init__(self, client, monkeypatch):
+        self.client, self.sent = client, []
+        self.saver = InMemorySaver()
+        monkeypatch.setattr(agent_service, "invoke", self.invoke)
+        monkeypatch.setattr(backend_api, "backend", lambda: Recording(app))
+        Recording.headers_seen = []
+
+    def invoke(self, payload, target=agent_service.AGENT, session=None):
+        self.sent.append(payload)
+        return {"accepted": True}
+
+    def work(self, model, payload=None):
+        payload = payload or self.sent[-1]
+        context = Context(sign_in=payload["sign_in"], turn_id=payload["turn_id"])
+        graph = build(model, self.saver)  # freshly built for each payload
+        if payload["operation"] == "turn":
+            work_turn(graph, payload["conversation_id"], payload["question"], context)
+        else:
+            answer_turn(graph, payload["conversation_id"], payload["answer"], context)
+        return payload
+
+    def ask(self, model, question, conversation_id=None, who=DANA):
+        if conversation_id is None:
+            path = "/api/copilot/conversations"
+        else:
+            path = f"/api/copilot/conversations/{conversation_id}/messages"
+        self.client.post(
+            path, json={"question": question}, headers=who
+        ).raise_for_status()
+        return self.work(model)
+
+    def answer(self, model, conversation_id, answer, who=DANA):
+        path = f"/api/copilot/conversations/{conversation_id}/confirmation"
+        self.client.post(path, json={"answer": answer}, headers=who).raise_for_status()
+        return self.work(model)
+
+    def turns(self, conversation_id, who=DANA):
+        path = f"/api/copilot/conversations/{conversation_id}"
+        return self.client.get(path, headers=who).json()["turns"]
+
+
+@pytest.fixture
+def copilot(agent_backend, monkeypatch):
+    return Copilot(agent_backend, monkeypatch)

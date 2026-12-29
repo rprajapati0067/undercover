@@ -36,6 +36,7 @@ from pydantic import SecretStr
 
 from agent.backend_api import BackendError, call
 from agent.copilot import tools as copilot_tools
+from agent.copilot import work
 from agent.copilot.tools import SIGN_OFF, Context
 from agent.main import MODEL_TIMEOUT, NO_EFFORT, OPENROUTER_BASE_URL, error_text
 
@@ -290,6 +291,7 @@ def build(
     """Build the Copilot's graph on a model, saving its state with the checkpointer."""
     tools = [
         *copilot_tools.app_tools(),
+        *work.work_tools(),
         *copilot_tools.context_tools(),
         *(extra_tools or []),
     ]

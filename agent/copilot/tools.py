@@ -62,6 +62,11 @@ def claims_in_view(claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{k: c.get(k) for k in keep} for c in claims]
 
 
+def started_run(answer: dict[str, Any], agents: int) -> dict[str, Any]:
+    """What a start tells the model: the run to wait for."""
+    return {"run_id": answer["run_id"], "status": "started", "claim_agents": agents}
+
+
 def claim_reads() -> list[BaseTool]:
     """The app's reads of the queue and its claims."""
 
@@ -137,9 +142,11 @@ def actions() -> list[BaseTool]:
     @tool
     def start_dispatch(runtime: Runtime, claim_agents: int | None = None) -> str:
         """Start the claim agents on the queue's waiting claims: as many agents as
-        the settings say, unless the handler names a number."""
+        the settings say, unless the handler names a number. It gives the run's id
+        to wait for."""
         agents = claim_agents or app(runtime, "GET", "/api/settings")["claim_agents"]
-        return text(app(runtime, "POST", "/api/dispatches", {"concurrency": agents}))
+        started = app(runtime, "POST", "/api/dispatches", {"concurrency": agents})
+        return text(started_run(started, agents))
 
     @tool
     def start_evaluation(
@@ -149,10 +156,11 @@ def actions() -> list[BaseTool]:
         claim_agents: int | None = None,
     ) -> str:
         """Start an evaluation of the claim agent on a set: evaluation or held_out,
-        whole, or tiny for its five claims."""
+        whole, or tiny for its five claims. It gives the run's id to wait for."""
         agents = claim_agents or app(runtime, "GET", "/api/settings")["claim_agents"]
         body = {"set_name": set_name, "tiny": tiny, "concurrency": agents}
-        return text(app(runtime, "POST", "/api/evaluations", body))
+        started = app(runtime, "POST", "/api/evaluations", body)
+        return text(started_run(started, agents))
 
     @tool
     def send_back(claim_id: str, note: str, runtime: Runtime) -> str:

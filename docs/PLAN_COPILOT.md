@@ -139,17 +139,17 @@ The ids: a conversation's id is `conversation-` plus a UUID, 49 characters of le
 
 **Done when:**
 
-- [ ] Tests, with the wait's sleep stubbed:
+- [x] Tests, with the wait's sleep stubbed:
   - a dispatch started, waited on and answered with what needs the handler, with no model call while waiting
   - a refusal to start passed on
   - a wait that times out says the work is still going and where to follow it
-- [ ] Tests of the criteria from an evaluation's measures, Settings and the count:
+- [x] Tests of the criteria from an evaluation's measures, Settings and the count:
   - all three met
   - one missed
   - none paid over the limit yet, which is met with its reason
   - an evaluation that failed: no figures for the first two, the third still reported
   - a refused start
-- [ ] `docs/SPEC.md` has the three criteria; `npm run check` passes with `.env` moved aside; STATUS updated; committed
+- [x] `docs/SPEC.md` has the three criteria; `npm run check` passes with `.env` moved aside; STATUS updated; committed
 
 ## Phase 4: it remembers each handler
 
