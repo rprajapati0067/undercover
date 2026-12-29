@@ -86,10 +86,10 @@ The ids: a conversation's id is `conversation-` plus a UUID, 49 characters of le
 **What it builds.** The Copilot as a LangGraph graph, run in tests on a stub model, before it's an AgentCore app.
 
 - **The graph** (`agent/copilot/graph.py`):
-  - **`who`** asks the app who is signed in (`GET /api/handlers/me`). If the app doesn't accept the sign-in, the turn ends there, before any model call.
+  - **`who`** asks the app who is signed in (`GET /api/me`, the dashboard's own read). If the app doesn't accept the sign-in, the turn ends there, before any model call.
   - **`model`** calls the model with the Copilot's instructions and the conversation, at most 25 times a turn.
   - **`tools`** is LangGraph's `ToolNode`.
-  - **`check_sign_off`** runs when the model calls `sign_off_claim`, in code. It checks that the handler can sign off over the limit, and that the claim waits for a sign-off and isn't an evaluation's copy. If not, the refusal goes back to the model as the tool's answer, with no card. Otherwise it reads the card from the app (the claim, the customer, the amount and the agent's reason, never the model's words) and tells the app the turn is paused.
+  - **`check_sign_off`** runs when the model calls `sign_off_claim`, in code. It checks that the handler can sign off over the limit, and that the claim waits for a sign-off and isn't an evaluation's copy. If not, the refusal goes back to the model as the tool's answer, with no card. Otherwise it reads the card from the app (the claim, the customer, the amount and the agent's reason, never the model's words). Once the graph has stopped at the interrupt, the code that runs the turn tells the app the turn is paused, with the card, so an answer can never arrive before the pause is saved.
   - **`confirm`**, a node of its own, holds only the `interrupt()` and the sign-off or the Cancel that follows it, so resuming it repeats nothing that came before.
   - **`finish`** tells the app the answer, the model calls and their cost.
   - The edges: `who` → `model` → `tools` | `check_sign_off` | `finish`. `tools` goes back to `model`. `check_sign_off` goes to `confirm`, or back to `model` with a refusal. `confirm` goes back to `model`.
@@ -107,21 +107,21 @@ The ids: a conversation's id is `conversation-` plus a UUID, 49 characters of le
 
 **Done when:**
 
-- [ ] Tests on a stub model and the test app, through the graph:
+- [x] Tests on a stub model and the test app, through the graph:
   - a lookup turn records its steps and ends with the answer and its model calls
   - a refusal from the app (Marcus sending back) is passed on as the tool's answer and recorded as refused
   - a turn stops at 25 model calls
-- [ ] Tests of the pause:
+- [x] Tests of the pause:
   - Marcus asking to sign off gets the refusal with no card
   - Dana's sign-off pauses with a card read from the app
   - a freshly built Copilot on the same saved state, answered Sign off and pay, signs off once as Dana and finishes the turn, and nothing before the pause runs again
   - a Cancel says it hasn't signed off and asks what she'd like instead, and pays nothing
-- [ ] Tests:
+- [x] Tests:
   - a sign-in the app refuses ends the turn before any model call
   - the sign-in appears in no checkpoint, step or log line (searched for after a turn)
   - no request from the Copilot carries `X-API-Key`
-- [ ] A turn that raises fails with its reason, and a message after it works
-- [ ] `npm run check` passes with `.env` moved aside; STATUS updated; committed
+- [x] A turn that raises fails with its reason, and a message after it works
+- [x] `npm run check` passes with `.env` moved aside; STATUS updated; committed
 
 ## Phase 3: waiting for the work, and the success criteria
 

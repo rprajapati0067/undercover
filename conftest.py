@@ -34,6 +34,7 @@ OUTSIDE_KEYS = (
     "LANGFUSE_BASE_URL",
     "MODEL_NAME",
     "UNDERCOVER_AGENT_RUNTIME",
+    "UNDERCOVER_COPILOT_RUNTIME",
 )
 NO_AGENT = "http://127.0.0.1:9"
 API_KEY = "test-agent-key-0123456789abcdef0123456789abcdef"
@@ -82,6 +83,7 @@ def no_outside_services(monkeypatch):
     for key in OUTSIDE_KEYS:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("UNDERCOVER_AGENT", NO_AGENT)
+    monkeypatch.setenv("UNDERCOVER_COPILOT", NO_AGENT)
     monkeypatch.setenv("UNDERCOVER_API_KEY", API_KEY)
     monkeypatch.setattr(auth, "signing_key", lambda _: SIGNING_KEY.public_key())
     monkeypatch.setattr(judge, "decide", lambda state: verdict())

@@ -17,13 +17,22 @@ def backend() -> httpx.Client:
     return httpx.Client(base_url=os.getenv("UNDERCOVER_API") or BACKEND_URL, timeout=30)
 
 
-def call(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
-    """Call the backend with the agent's API key and return its JSON, raising
-    BackendError on a refusal. The key is read now, so a process that loads .env
-    after it starts still sends it."""
-    key = {"X-API-Key": os.getenv("UNDERCOVER_API_KEY", "")}
+def call(
+    method: str,
+    path: str,
+    body: dict[str, Any] | None = None,
+    sign_in: str | None = None,
+) -> Any:
+    """Call the backend and return its JSON, raising BackendError on a refusal: with
+    the agent's API key, or for the Copilot with the handler's sign-in and no key.
+    The key is read now, so a process that loads .env after it starts still sends
+    it."""
+    if sign_in is None:
+        headers = {"X-API-Key": os.getenv("UNDERCOVER_API_KEY", "")}
+    else:
+        headers = {"Authorization": f"Bearer {sign_in}"}
     with backend() as client:
-        response = client.request(method, path, json=body, headers=key)
+        response = client.request(method, path, json=body, headers=headers)
     if response.is_client_error:
         raise BackendError(response.json()["detail"])
     response.raise_for_status()
