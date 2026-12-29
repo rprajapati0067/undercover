@@ -21,10 +21,10 @@ UNREACHABLE = (BotoCoreError, ClientError)
 log = logging.getLogger(__name__)
 
 
-def store() -> BaseStore | None:
-    """The memory, in the AWS CLI's region, or none when UNDERCOVER_MEMORY_ID isn't
-    set; read when a claim's graph is built."""
-    memory_id = os.getenv("UNDERCOVER_MEMORY_ID")
+def store(setting: str = "UNDERCOVER_MEMORY_ID") -> BaseStore | None:
+    """A memory, in the AWS CLI's region, or none when its setting isn't there: the
+    claim agent's by default, read when a claim's graph is built."""
+    memory_id = os.getenv(setting)
     if not memory_id:
         return None
     region = boto3.Session().region_name

@@ -27,6 +27,7 @@ class Context:
 
     sign_in: str
     turn_id: int
+    conversation_id: str = ""
     model: str = ""
     reasoning_effort: str = "default"
     extra: dict[str, Any] = field(default_factory=dict)  # stand-ins in tests

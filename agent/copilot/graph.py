@@ -31,10 +31,12 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.runtime import Runtime
+from langgraph.store.base import BaseStore
 from langgraph.types import Command, interrupt
 from pydantic import SecretStr
 
 from agent.backend_api import BackendError, call
+from agent.copilot import memory as copilot_memory
 from agent.copilot import tools as copilot_tools
 from agent.copilot import work
 from agent.copilot.tools import SIGN_OFF, Context
@@ -65,6 +67,7 @@ class State(TypedDict):
     model_calls: int
     cost: float
     pending: dict[str, Any] | None  # the sign-off waiting: its card and its call
+    memories: list[str]  # what the memory holds that bears on this turn
 
 
 def chat_model(name: str, effort: str) -> ChatOpenAI:
@@ -151,15 +154,22 @@ def unanswered(messages: list[AnyMessage]) -> list[ToolMessage]:
     ]
 
 
-def instructions(handler: dict[str, Any]) -> str:
-    """The Copilot's instructions, with who it works for this turn."""
+def instructions(handler: dict[str, Any], memories: list[str]) -> str:
+    """The Copilot's instructions, with who it works for this turn and what it
+    remembers about them."""
     may = "can" if handler["can_approve_over_limit"] else "can't"
-    return (
+    text = (
         INSTRUCTIONS.read_text()
         + "\n\n## Who you work for\n\n"
         + f"{handler['name']} ({handler['handler_id']}), who {may} sign off payouts"
         + " over the approval limit."
     )
+    if memories:
+        text += (
+            "\n\n## What you remember about them\n\nFrom earlier conversations;"
+            " follow their preferences.\n\n" + "\n".join(f"- {m}" for m in memories)
+        )
+    return text
 
 
 def who(state: State, runtime: Runtime[Context]) -> dict[str, Any]:
@@ -188,8 +198,32 @@ def who(state: State, runtime: Runtime[Context]) -> dict[str, Any]:
 
 
 def after_who(state: State) -> str:
-    """The model, or the end when the app didn't accept the sign-in."""
-    return "model" if state["handler"] else END
+    """What the Copilot remembers, or the end when the app didn't accept the
+    sign-in."""
+    return "remember" if state["handler"] else END
+
+
+def question_of(state: State) -> str:
+    """The handler's message this turn."""
+    asked = next(m for m in reversed(state["messages"]) if isinstance(m, HumanMessage))
+    return asked.text
+
+
+def remember(state: State, runtime: Runtime[Context]) -> dict[str, Any]:
+    """Look up what the memory holds about the handler that bears on their message,
+    as a card; with no memory, nothing, and with memory away, a failed card."""
+    if runtime.store is None:
+        return {"memories": []}
+    handler_id = (state["handler"] or {})["handler_id"]
+    message = question_of(state)
+    step = start_step(runtime, "recall", {"message": message})
+    try:
+        found = copilot_memory.recall(runtime.store, handler_id, message)
+    except copilot_memory.UNREACHABLE as error:
+        finish_step(runtime, step, "failed", f"Memory can't be reached: {error}")
+        return {"memories": []}
+    finish_step(runtime, step, "done", json.dumps(found))
+    return {"memories": found}
 
 
 def model_node(bound: Runnable) -> Any:
@@ -200,7 +234,9 @@ def model_node(bound: Runnable) -> Any:
         calls = state.get("model_calls", 0)
         if calls >= MAX_MODEL_CALLS:
             return {"messages": [AIMessage(AT_THE_LIMIT)]}
-        system = SystemMessage(instructions(state["handler"] or {}))
+        system = SystemMessage(
+            instructions(state["handler"] or {}, state.get("memories") or [])
+        )
         reply = bound.invoke([system, *state["messages"]])
         usage = reply.response_metadata.get("token_usage") or {}
         return {
@@ -277,6 +313,12 @@ def finish(state: State, runtime: Runtime[Context]) -> dict[str, Any]:
     }
     turn = runtime.context.turn_id
     as_handler(runtime, "POST", f"/api/copilot/turns/{turn}/end", body)
+    if runtime.store is not None:  # the message and the answer, and nothing else
+        handler_id = (state["handler"] or {})["handler_id"]
+        conversation = runtime.context.conversation_id
+        copilot_memory.keep(
+            runtime.store, handler_id, conversation, question_of(state), body["answer"]
+        )
     return {}
 
 
@@ -286,9 +328,11 @@ Graph = CompiledStateGraph[State, Context, State, State]
 def build(
     model: BaseChatModel,
     checkpointer: BaseCheckpointSaver,
+    store: BaseStore | None = None,
     extra_tools: list[BaseTool] | None = None,
 ) -> Graph:
-    """Build the Copilot's graph on a model, saving its state with the checkpointer."""
+    """Build the Copilot's graph on a model, saving its state with the checkpointer,
+    with the handlers' memory when there's a store."""
     tools = [
         *copilot_tools.app_tools(),
         *work.work_tools(),
@@ -298,13 +342,15 @@ def build(
     bound = model.bind_tools([*tools, copilot_tools.sign_off_claim])
     graph = StateGraph(State, context_schema=Context)
     graph.add_node("who", who)
+    graph.add_node("remember", remember)
     graph.add_node("model", model_node(bound))
     graph.add_node("tools", ToolNode(tools, wrap_tool_call=recorded))
     graph.add_node("check_sign_off", check_sign_off)
     graph.add_node("confirm", confirm)
     graph.add_node("finish", finish)
     graph.add_edge(START, "who")
-    graph.add_conditional_edges("who", after_who, ["model", END])
+    graph.add_conditional_edges("who", after_who, ["remember", END])
+    graph.add_edge("remember", "model")
     graph.add_conditional_edges(
         "model", after_model, ["tools", "check_sign_off", "finish"]
     )
@@ -312,7 +358,7 @@ def build(
     graph.add_conditional_edges("check_sign_off", after_check, ["confirm", "model"])
     graph.add_edge("confirm", "model")
     graph.add_edge("finish", END)
-    return graph.compile(checkpointer=checkpointer)
+    return graph.compile(checkpointer=checkpointer, store=store)
 
 
 def sign_off_refusal(
@@ -398,6 +444,7 @@ def work_turn(
                 model_calls=0,
                 cost=0.0,
                 pending=None,
+                memories=[],
             ),
             config(conversation_id),
             context=context,

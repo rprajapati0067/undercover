@@ -423,6 +423,7 @@ class Copilot:
     def __init__(self, client, monkeypatch):
         self.client, self.sent = client, []
         self.saver = InMemorySaver()
+        self.store = None  # the Copilot's memory, when a test gives one
         monkeypatch.setattr(agent_service, "invoke", self.invoke)
         monkeypatch.setattr(backend_api, "backend", lambda: Recording(app))
         Recording.headers_seen = []
@@ -433,8 +434,12 @@ class Copilot:
 
     def work(self, model, payload=None):
         payload = payload or self.sent[-1]
-        context = Context(sign_in=payload["sign_in"], turn_id=payload["turn_id"])
-        graph = build(model, self.saver)  # freshly built for each payload
+        context = Context(
+            sign_in=payload["sign_in"],
+            turn_id=payload["turn_id"],
+            conversation_id=payload["conversation_id"],
+        )
+        graph = build(model, self.saver, self.store)  # freshly built for each
         if payload["operation"] == "turn":
             work_turn(graph, payload["conversation_id"], payload["question"], context)
         else:

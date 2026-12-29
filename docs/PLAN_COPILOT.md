@@ -162,13 +162,13 @@ The ids: a conversation's id is `conversation-` plus a UUID, 49 characters of le
 
 **Done when:**
 
-- [ ] Tests with a stand-in store:
+- [x] Tests with a stand-in store:
   - the lookup shows as a card with what it found, for the handler signed in only
   - the save holds exactly the message and the answer
   - another handler's namespace is never searched
   - with no setting there's no lookup, no save and no card
   - an unreachable Memory leaves a failed card and an answer
-- [ ] `npm run check` passes with `.env` moved aside; STATUS updated; committed
+- [x] `npm run check` passes with `.env` moved aside; STATUS updated; committed
 
 ## Phase 5: the Copilot as an AgentCore app, and its deployment files
 
