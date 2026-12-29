@@ -194,15 +194,15 @@ The ids: a conversation's id is `conversation-` plus a UUID, 49 characters of le
 
 **Done when:**
 
-- [ ] Tests through Starlette's `TestClient`:
+- [x] Tests through Starlette's `TestClient`:
   - importing opens and fetches nothing
   - on Runtime, the first request fetches only the two credentials, once
   - a wrong payload gets a 400
   - a turn and an answer are accepted and worked as async tasks (`/ping` is busy, then healthy)
   - the health check answers `{"healthy": true}`
-- [ ] `agentcore/agentcore.json` parses with both runtimes, and the CDK stack type-checks (`npx tsc --noEmit -p agentcore/cdk`)
-- [ ] With `npm run dev` stopped: `uv run --env-file .env --isolated --only-group runtime python -m runtime.copilot` serves on 8080, and `{"operation": "health"}` answers `{"healthy": true}`
-- [ ] `npm run check` passes with `.env` moved aside, `check:runtime` included; STATUS updated; committed
+- [x] `agentcore/agentcore.json` parses with both runtimes, and the CDK stack type-checks (with its own TypeScript 5.9 after `npm ci` in `agentcore/cdk`: `agentcore/cdk/node_modules/.bin/tsc --noEmit -p agentcore/cdk`; the repo root's newer TypeScript stops at the stack's `moduleResolution`, which this build didn't change)
+- [x] With `npm run dev` stopped: `uv run --env-file .env --isolated --only-group runtime python -m runtime.copilot` serves on 8080, and `{"operation": "health"}` answers `{"healthy": true}`
+- [x] `npm run check` passes with `.env` moved aside, `check:runtime` included; STATUS updated; committed
 
 ## Phase 6: the sidebar
 

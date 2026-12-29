@@ -12,15 +12,12 @@ starts from one snapshot.
 
 import logging
 import os
-import random
-import re
 import secrets
 import threading
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
 from bedrock_agentcore import BedrockAgentCoreApp
-from bedrock_agentcore.identity.auth import requires_api_key
 from bedrock_agentcore.runtime.context import RequestContext
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from starlette.exceptions import HTTPException
@@ -32,8 +29,8 @@ from agent.checkpoint import checkpointer
 from agent.dispatcher import dispatch
 from agent.heartbeat import heartbeat
 from agent.main import carry_on, error_text, paused, take
+from agent.ready import fetch, fetch_credentials, on_runtime, what_is_wrong
 
-CREDENTIAL = re.compile(r"^AGENTCORE_CREDENTIAL_(.+)_NAME$")
 logger = logging.getLogger(__name__)
 app = BedrockAgentCoreApp()
 getting_ready = threading.Lock()
@@ -77,27 +74,6 @@ Payload = TypeAdapter(
 )
 
 
-def credentials() -> dict[str, str]:
-    """The settings the deployment fetches from AgentCore Identity: each setting's
-    name, with the name of its credential provider."""
-    return {
-        found[1]: value
-        for name, value in os.environ.items()
-        if (found := CREDENTIAL.match(name))
-    }
-
-
-def on_runtime() -> bool:
-    """Whether the agent runs on AgentCore Runtime, which gives it its credentials."""
-    return bool(credentials())
-
-
-def fetch(provider: str) -> str:
-    """Fetch one credential's value from AgentCore Identity, while handling a request,
-    whose token Identity needs."""
-    return requires_api_key(provider_name=provider)(lambda api_key: api_key)()
-
-
 def get_ready() -> None:
     """Get ready once in this process, on its first request: on Runtime, reseed the
     random numbers and fetch the credentials; then check for the agent's key and
@@ -107,9 +83,7 @@ def get_ready() -> None:
         if ready.is_set():
             return
         if on_runtime():
-            random.seed()
-            for name, provider in credentials().items():
-                os.environ[name] = fetch(provider)
+            fetch_credentials(fetch)
         if not os.getenv("UNDERCOVER_API_KEY"):
             raise RuntimeError(
                 "UNDERCOVER_API_KEY is missing: the agent needs it to reach the app"
@@ -238,15 +212,6 @@ OPERATIONS: dict[str, Callable[[Any], dict[str, Any]]] = {
     "carry_round_on": carry_round_on,
     "resume_claim": resume_claim,
 }
-
-
-def what_is_wrong(error: ValidationError) -> str:
-    """A payload's problems in one line."""
-    return "; ".join(
-        f"{'.'.join(str(part) for part in problem['loc'][1:]) or 'operation'}: "
-        f"{problem['msg']}"
-        for problem in error.errors()
-    )
 
 
 @app.entrypoint
