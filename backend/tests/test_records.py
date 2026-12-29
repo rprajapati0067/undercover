@@ -19,9 +19,11 @@ def test_get_claim_history_gives_only_the_earlier_claims(client):
     assert client.get("/api/customers/CUS-0000/claims").status_code == 404
 
 
-def test_the_new_reads_need_the_agents_key(client):
-    for path in (
-        "/api/policies/POL-2901",
-        "/api/customers/CUS-3901/claims",
-    ):
-        assert client.get(path, headers={"X-API-Key": "", **DANA}).status_code == 401
+def test_the_claim_history_needs_the_agents_key_and_a_policy_a_sign_in(client):
+    no_key = {"X-API-Key": ""}
+    history = client.get("/api/customers/CUS-3901/claims", headers=no_key | DANA)
+    assert history.status_code == 401
+    nobody = no_key | {"Authorization": ""}
+    assert client.get("/api/policies/POL-2901", headers=nobody).status_code == 401
+    policy = client.get("/api/policies/POL-2901", headers=no_key | DANA)
+    assert policy.status_code == 200

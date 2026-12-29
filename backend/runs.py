@@ -10,7 +10,7 @@ from sqlalchemy import Connection, func, insert, select, update
 
 from backend import agent_service
 from backend.agent_service import MAX_AGENTS
-from backend.auth import AgentKey, HandlerOnly, SignedIn
+from backend.auth import AgentKey, HandlerOnly, KeyOrHandler, SignedIn
 from backend.configuration import configuration, current_version, effective
 from backend.db import (
     Db,
@@ -282,9 +282,9 @@ def get_current_run(db: Db) -> dict[str, Any] | None:
     return show(db, run_id) if run_id else None
 
 
-@router.get("/{run_id}", operation_id="get_run", dependencies=[AgentKey])
+@router.get("/{run_id}", operation_id="get_run", dependencies=[KeyOrHandler])
 def get_run(run_id: int, db: Db) -> dict[str, Any]:
-    """Get a run's row, for the agent to work it."""
+    """Get a run's row, for the agent to work it or anyone to follow it."""
     run = find_run(db, run_id)
     return run | {"tiny": bool(run["tiny"])}
 

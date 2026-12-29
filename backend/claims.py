@@ -560,7 +560,7 @@ records_router = APIRouter(prefix="/api")
 
 
 @records_router.get(
-    "/policies/{policy_id}", operation_id="get_policy", dependencies=[AgentKey]
+    "/policies/{policy_id}", operation_id="get_policy", dependencies=[KeyOrHandler]
 )
 def get_policy(policy_id: str, db: Db) -> dict[str, Any]:
     """Get a policy with its plan, limits and add-ons."""
@@ -584,4 +584,68 @@ def get_claim_history(customer_id: str, db: Db) -> dict[str, Any]:
         "customer_id": customer_id,
         "customer_since": customer["customer_since"],
         "previous_claims": customer["previous_claims"],
+    }
+
+
+def all_records(db: Connection, kind: str) -> list[dict[str, Any]]:
+    """Every stored record of one kind, such as every customer."""
+    rows = db.execute(select(records.c.data).where(records.c.kind == kind))
+    return [json.loads(data) for data in rows.scalars()]
+
+
+@records_router.get(
+    "/customers", operation_id="find_customers", dependencies=[HandlerOnly]
+)
+def find_customers(name: str, db: Db) -> list[dict[str, Any]]:
+    """Find customers whose name holds the text given, whatever its case."""
+    wanted = name.strip().lower()
+    return [
+        {k: c[k] for k in ("customer_id", "name", "customer_since")}
+        for c in all_records(db, "customers")
+        if wanted and wanted in c["name"].lower()
+    ]
+
+
+@records_router.get(
+    "/customers/{customer_id}", operation_id="get_customer", dependencies=[HandlerOnly]
+)
+def get_customer(customer_id: str, db: Db) -> dict[str, Any]:
+    """Get a customer with their policies, earlier claims and claims in the queue."""
+    customer = record(db, "customers", customer_id)
+    if customer is None:
+        raise HTTPException(404, f"No customer {customer_id}")
+    policies = [
+        p for p in all_records(db, "policies") if p["customer_id"] == customer_id
+    ]
+    rows = db.execute(
+        select(claims)
+        .where(claims.c.evaluation_id.is_(None))
+        .order_by(claims.c.position)
+    ).mappings()
+    in_queue = [
+        summary(row)
+        for row in rows
+        if json.loads(row["data"])["customer_id"] == customer_id
+    ]
+    return {"customer": customer, "policies": policies, "claims_in_queue": in_queue}
+
+
+@records_router.get(
+    "/payouts/over-limit",
+    operation_id="count_payouts_over_limit",
+    dependencies=[HandlerOnly],
+)
+def count_payouts_over_limit(db: Db) -> dict[str, Any]:
+    """Count the queue's claims paid over the approval limit, and those signed off."""
+    paid = db.execute(
+        select(claims.c.payout, claims.c.approval_limit, claims.c.signed_off_by).where(
+            claims.c.evaluation_id.is_(None), claims.c.paid.is_(True)
+        )
+    ).all()
+    limit = approval_limit(db)
+    over = [r for r in paid if r.payout > (r.approval_limit or limit)]
+    return {
+        "approval_limit": limit,
+        "paid_over_limit": len(over),
+        "signed_off": sum(1 for r in over if r.signed_off_by),
     }

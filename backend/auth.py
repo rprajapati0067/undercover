@@ -59,6 +59,16 @@ def signed_in(db: Db, credentials: Credentials) -> dict[str, Any]:
 SignedIn = Annotated[dict[str, Any], Depends(signed_in)]
 
 
+def sign_in_token(credentials: Credentials, _: SignedIn) -> str:
+    """The signed-in handler's own sign-in, which the app passes to the Copilot."""
+    if credentials is None:  # signed_in has refused this already
+        raise HTTPException(401, "Sign in to do this")
+    return credentials.credentials
+
+
+SignIn = Annotated[str, Depends(sign_in_token)]
+
+
 def senior(handler: SignedIn) -> dict[str, Any]:
     """Return the signed-in handler if they can approve payouts over the limit."""
     if not handler["can_approve_over_limit"]:

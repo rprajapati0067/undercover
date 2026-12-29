@@ -275,6 +275,51 @@ round_usage = Table(  # the improver's own model calls
     Column("created_at", String, nullable=False, default=now),
 )
 
+copilot_conversations = Table(  # each handler's conversations with the Copilot
+    "copilot_conversations",
+    metadata,
+    Column("conversation_id", String, primary_key=True),  # its Runtime session too
+    Column("handler_id", String, nullable=False),
+    Column("title", Text, nullable=False),  # its first question
+    Column("started_at", String, nullable=False, default=now),
+)
+
+copilot_turns = Table(  # a question and the Copilot's work on it; never a sign-in
+    "copilot_turns",
+    metadata,
+    Column("turn_id", Integer, primary_key=True, autoincrement=True),
+    Column("conversation_id", String, nullable=False),
+    Column("question", Text, nullable=False),
+    Column(
+        "status", String, nullable=False, default="working"
+    ),  # waiting, done, failed
+    Column("answer", Text),
+    Column("model_calls", Integer, nullable=False, default=0),
+    Column("cost", Float, nullable=False, default=0.0),
+    Column("card", Text),  # the confirmation card while one waits, JSON
+    Column("confirmed", String),  # the handler's answer to it: sign_off or cancel
+    Column("error", Text),
+    Column("started_at", String, nullable=False, default=instant),
+    Column("answered_at", String),
+    Column("ended_at", String),
+)
+
+copilot_steps = Table(  # each tool the Copilot called, as the sidebar shows it
+    "copilot_steps",
+    metadata,
+    Column("step_id", Integer, primary_key=True, autoincrement=True),
+    Column("turn_id", Integer, nullable=False),
+    Column("tool", String, nullable=False),
+    Column("kind", String, nullable=False),  # claims, customers, context, work, ...
+    Column("main_input", Text, nullable=False),
+    Column("state", String, nullable=False, default="working"),  # done, refused...
+    Column("asked", Text, nullable=False),
+    Column("answer", Text),
+    Column("source", Text),  # a context-layer answer's files and owners, JSON
+    Column("started_at", String, nullable=False, default=instant),
+    Column("seconds", Float),
+)
+
 current = Table(  # which version of the configuration is in use
     "current",
     metadata,

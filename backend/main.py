@@ -19,6 +19,7 @@ from starlette.types import Scope
 from backend import (
     claims,
     configuration,
+    copilot,
     evaluations,
     improvement,
     runs,
@@ -44,6 +45,7 @@ app.include_router(runs.starts)
 app.include_router(evaluations.router)
 app.include_router(configuration.router)
 app.include_router(improvement.router)
+app.include_router(copilot.router)
 
 
 @app.get("/api/health", operation_id="health")

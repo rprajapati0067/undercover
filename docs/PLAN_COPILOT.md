@@ -50,7 +50,7 @@ The ids: a conversation's id is `conversation-` plus a UUID, 49 characters of le
 - **New reads for handlers**, following the API rules (an `operation_id`, a one-line docstring, no optional inputs):
   - `find_customers`: customers by name, new to the app.
   - `get_customer`: who they are, their policies, their earlier claims and their claims in the queue.
-  - `get_policy_for_handler`: the policy read the claim agent has.
+  - `get_policy` opens to handlers too (the key or a sign-in, as `get_claim` takes), so the Copilot reads the same policy the claim agent does. This is in place of a second route, `get_policy_for_handler`, which would have duplicated it.
   - `get_run` opens to handlers too: it's the read the Copilot waits on.
   - `count_payouts_over_limit`: the queue's claims paid over the approval limit, and how many of those carry a handler's sign-off.
   - The claim agent's API document for the Gateway keeps its operations unchanged.
@@ -63,23 +63,23 @@ The ids: a conversation's id is `conversation-` plus a UUID, 49 characters of le
 
 **Done when:**
 
-- [ ] Tests:
+- [x] Tests:
   - a conversation started, listed, read and carried on by its handler, and a 404 for another handler on each route
   - a second message refused while a turn works and while a confirmation waits
   - an answer refused when no confirmation waits
   - a stopped turn shown after 20 minutes, a waiting one never stopped, and a new message accepted after a failed or stopped turn
   - the Copilot's step, end, pause and fail routes refused for another handler's turn
-- [ ] Tests:
+- [x] Tests:
   - customers found by name and read by id
   - a policy read by a handler
   - a run read by a handler
   - the count of payouts over the limit, with none paid, with one signed off, and with one paid without a sign-off (set up directly in the database)
-- [ ] Tests of sending a turn:
+- [x] Tests of sending a turn:
   - the payload to the laptop has the sign-in and no `X-API-Key` and no agent key anywhere in it
   - on Runtime, the conversation's id is the session id and a conflict is retried
   - a refusal and a turn not taken mark the turn failed, and a timeout leaves it working
-- [ ] No column in the new tables holds the sign-in (a test searches every row after a turn for the token)
-- [ ] `test_api_key` lists every new route's guard; `npm run check` passes with `.env` moved aside; STATUS updated; committed
+- [x] No column in the new tables holds the sign-in (a test searches every row after a turn for the token)
+- [x] `test_api_key` lists every new route's guard; `npm run check` passes with `.env` moved aside; STATUS updated; committed
 
 ## Phase 2: the Copilot's graph and tools
 
